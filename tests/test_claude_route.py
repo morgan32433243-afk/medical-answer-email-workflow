@@ -115,3 +115,39 @@ class CodexCommandTests(unittest.TestCase):
         with patch.object(plugin.subprocess, "run", return_value=types.SimpleNamespace(returncode=1)):
             with self.assertRaises(RuntimeError):
                 plugin._codex_answer("x")
+
+
+class AutoDetectedRouteTests(unittest.IsolatedAsyncioTestCase):
+    def _gateway(self, adapter):
+        return types.SimpleNamespace(_is_user_authorized=lambda source: True,
+                                     adapters=types.SimpleNamespace(get=lambda key: adapter))
+
+    def _event(self, text, message_id):
+        source = types.SimpleNamespace(platform=types.SimpleNamespace(value="discord"), chat_id="chat")
+        return types.SimpleNamespace(source=source, text=text, message_id=message_id)
+
+    async def test_unmarked_medical_question_goes_to_codex_without_mail(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MEDMAIL_DATA_DIR": d, "MEDMAIL_AUTO_SEND": "1", "MEDMAIL_OBSIDIAN_VAULT": d}):
+            adapter = Adapter()
+            with patch.object(plugin, "_codex_answer", return_value="AUTO RESULT") as codex, \
+                 patch.object(plugin, "_claude_answer") as claude, \
+                 patch.object(plugin, "_load_workflow_types", wraps=plugin._load_workflow_types), \
+                 patch("medmail.mail.MacOSMailAdapter.send") as mail_send:
+                result = plugin._on_claude_dispatch(self._event("[microgg] 高血鉀的緊急處置", "m-auto"), self._gateway(adapter))
+                self.assertEqual(result, {"action": "skip", "reason": "Codex medical route (auto-detected)"})
+                for _ in range(100):
+                    if any("郵件狀態" in x for x in adapter.messages): break
+                    await asyncio.sleep(.01)
+                codex.assert_called_once()
+                claude.assert_not_called()
+                mail_send.assert_not_called()
+            self.assertTrue(any("not_sent" in x for x in adapter.messages))
+            self.assertEqual([p.name[:6] for p in Path(d, "pending").iterdir()], ["codex-"])
+            notes = list(Path(d).glob("Medicine/*/*/*/*_QA_*.md"))
+            self.assertEqual(len(notes), 1)
+            self.assertIn('mail_trigger: "auto-detected"', notes[0].read_text(encoding="utf-8"))
+
+    def test_non_medical_and_slash_commands_stay_with_hermes(self):
+        adapter = Adapter()
+        for text in ("幫我整理明天的行程", "/skill vancomycin", "我想把醫學問題寄信，請接上 Hermes plugin workflow"):
+            self.assertIsNone(plugin._on_claude_dispatch(self._event(text, "m-" + text), self._gateway(adapter)))

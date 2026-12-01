@@ -370,13 +370,22 @@ def _on_transform_llm_output(
 
 
 def _on_claude_dispatch(event, gateway, **_):
-    """Route explicitly marked Discord turns only after checking gateway auth."""
+    """Route medical Discord turns to Claude/Codex only after checking gateway auth.
+
+    Explicit markers pick the engine (#gpt醫學 → Codex, other markers → Claude) and may
+    send mail. Unmarked questions that the keyword detector classifies as medical go to
+    Codex (web-search enabled) and are never mailed.
+    """
     source = event.source
     if getattr(getattr(source, "platform", None), "value", "") != "discord":
         return None
     question = _clean_question(getattr(event, "text", ""))
-    engine = "codex" if _GPT_RE.match(question) else "claude"
-    if not _is_explicit_medmail(question):
+    explicit = _is_explicit_medmail(question)
+    if explicit:
+        engine = "codex" if _GPT_RE.match(question) else "claude"
+    elif not question.startswith("/") and _is_medical_question(question):
+        engine = "codex"  # auto-detected: answer with web search, but never mail
+    else:
         return None
     if not gateway._is_user_authorized(source):
         return None  # Let the normal gateway authorization path reject it.
@@ -396,11 +405,14 @@ def _on_claude_dispatch(event, gateway, **_):
     except Exception:
         _audit("claude_claim_failed")
         return {"action": "skip", "reason": "medical route unavailable"}
-    asyncio.get_running_loop().create_task(_run_claude_dispatch(adapter, chat_id, question, identity, engine))
-    return {"action": "skip", "reason": ("Codex" if engine == "codex" else "Claude") + " medical route"}
+    asyncio.get_running_loop().create_task(
+        _run_claude_dispatch(adapter, chat_id, question, identity, engine, send_mail=explicit))
+    reason = ("Codex" if engine == "codex" else "Claude") + " medical route"
+    return {"action": "skip", "reason": reason if explicit else reason + " (auto-detected)"}
 
 
-async def _run_claude_dispatch(adapter, chat_id: str, question: str, identity: str, engine: str = "claude"):
+async def _run_claude_dispatch(adapter, chat_id: str, question: str, identity: str, engine: str = "claude",
+                               send_mail: bool = True):
     fn_name, prefix, model_label, display = _ENGINES[engine]
     try:
         answer = await asyncio.to_thread(globals()[fn_name], question)
@@ -417,7 +429,9 @@ async def _run_claude_dispatch(adapter, chat_id: str, question: str, identity: s
             _export_obsidian, question=question, answer=note, job_id=job_id,
             model=model_label, route=engine, store=store)
         status = "disabled"
-        if _auto_send_enabled():
+        if not send_mail:
+            status = "not_sent（未加 #醫學 標記，只存檔與筆記）"
+        elif _auto_send_enabled():
             try:
                 folder = store.move(job_id, "submitting")
                 config = load_config(_mail_config_path())

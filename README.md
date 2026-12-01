@@ -69,6 +69,8 @@ User-local plugin 位於 `~/.hermes/plugins/medical-answer-export/`。它只處�
 | `#醫學 問題` | Claude Code（`claude -p --model sonnet`） | Anthropic 原生 WebSearch／WebFetch | 只開放這兩個工具；`--safe-mode`、`--strict-mcp-config`、不保存 session |
 | `#gpt醫學 問題` | Codex CLI（`codex exec`，預設 `gpt-5.6-sol`，可用 `MEDMAIL_CODEX_MODEL` 覆寫） | OpenAI 原生 `web_search="live"` | `--ignore-user-config`、read-only sandbox、`--ephemeral`；停用 shell、unified_exec、apps、plugins、browser、computer use、multi-agent、hooks |
 
+未加標記、但被關鍵字判定為醫學的問題（不含 `/` 開頭的指令）也由 Codex 回答並寫 Obsidian 筆記，但**不寄信**（v0.5.0）。
+
 兩條路徑都由 `pre_gateway_dispatch` 在 Hermes LLM 之前攔截（需通過 gateway 授權），背景產生回答後：存 `data/hermes/`（job 前綴 `claude-`／`codex-`）→ 寫 Obsidian 筆記 → 寄信（`MEDMAIL_AUTO_SEND=1` 時）→ Discord 分段回覆＋HTML。回答規格要求先查證最新指引，最後附「## 參考指引」（名稱、年份、網址、查證日期），查不到需註明「未能查證最新版本」。同一則 Discord 訊息以 `claude_claims/` 防重複處理。
 
 ## Obsidian 學習筆記（v0.3.0）

@@ -16,13 +16,14 @@ Hermes 外掛把問題交給 **Claude Code** 或 **Codex CLI**（兩者都會上
 
 | 項目 | 狀態 |
 |---|---|
-| Hermes 外掛 `medical-answer-export` | v0.4.0，已部署並載入，hooks：`pre_gateway_dispatch`、`pre_llm_call`、`transform_llm_output` |
+| Hermes 外掛 `medical-answer-export` | v0.5.0，已部署並載入，hooks：`pre_gateway_dispatch`、`pre_llm_call`、`transform_llm_output` |
 | `#醫學` → Claude Code（Sonnet，WebSearch/WebFetch） | ✅ 2026-12-01 22:28 實測成功（肝功能異常鑑別診斷，約 4 分 50 秒） |
 | `#gpt醫學` → Codex CLI（gpt-5.6-sol，原生 web_search） | ✅ 2026-12-01 22:28 實測成功（急性膽道炎，約 2 分 20 秒） |
 | 回答附「## 參考指引」（名稱、年份、網址、查證日期） | ✅ 兩條路徑皆有 |
 | Obsidian 依科別寫入筆記 | ✅ |
 | 寄信到醫院信箱 | ✅ Mail.app「寄件備份」有信；**醫院端實際收件尚待使用者確認** |
-| 測試 | workflow 23/23、plugin 14/14 通過 |
+| 未加標記、自動判定的醫學問題 → Codex（可上網，不寄信） | ✅ 2026-12-01 起（v0.5.0） |
+| 測試 | workflow 25/25、plugin 14/14 通過 |
 | GitHub 備份 | `git@github.com:morgan32433243-afk/medical-answer-email-workflow.git`（private），`main` 已同步 |
 
 ## 3. 資料流
@@ -32,19 +33,19 @@ Discord 訊息
   └─ Hermes 主 gateway（launchd: ai.hermes.gateway, HERMES_HOME=~/.hermes）
        └─ 外掛 ~/.hermes/plugins/medical-answer-export/__init__.py
             ├─ pre_gateway_dispatch（在 Hermes LLM 之前攔截，需通過 gateway 授權）
-            │    ├─ 「#gpt醫學 …」         → engine=codex
-            │    └─ 「#醫學 / #medical / /medmail / [medmail] …」→ engine=claude
+            │    ├─ 「#gpt醫學 …」         → engine=codex，會寄信
+            │    ├─ 「#醫學 / #medical / /medmail / [medmail] …」→ engine=claude，會寄信
+            │    └─ 未加標記、關鍵字判定為醫學（且不是 / 開頭的指令）→ engine=codex，**不寄信**
             │    → 建立 data/hermes/claude_claims/<sha256(chat_id+message_id)>（防重複）
             │    → 背景 task：_run_claude_dispatch(…, engine)
             │         1. _claude_answer() 或 _codex_answer() 產生回答（timeout 600s）
             │         2. JobStore.create() → data/hermes/pending/<claude-|codex-><id>/
             │         3. _export_obsidian() → 寫 Obsidian 筆記（fail-open）
-            │         4. MEDMAIL_AUTO_SEND=1 時：pending→submitting→Mail.app→submitted（失敗→failed）
+            │         4. 有標記且 MEDMAIL_AUTO_SEND=1 時：pending→submitting→Mail.app→submitted（失敗→failed）
             │         5. Discord：分段回答 + report.html + 「<引擎> 已完成；郵件狀態：…」
             │
-            └─ 沒有標記、但被關鍵字判定為醫學問題的訊息：
-                 pre_llm_call 注入回答規格 → Hermes 自己的模型（gpt-5.6-sol，**不能上網**）回答
-                 → transform_llm_output：存檔（hermes-<id>）、寫 Obsidian、附 HTML，**不寄信**
+            └─ pre_llm_call／transform_llm_output（舊路徑，v0.5.0 起 Discord 醫學訊息幾乎都由上方攔截）：
+                 僅在 dispatch 未攔截時作為備援：注入回答規格、存檔（hermes-<id>）、寫 Obsidian、附 HTML
 ```
 
 ## 4. 重要路徑
@@ -135,6 +136,7 @@ $PY -m medmail.cli --data-dir data/hermes obsidian-backfill \
 - 筆記放進**依科別的編號資料夾**，不是單一 QA 資料夾。
 - `#醫學`、`#gpt醫學`、自動判定的醫學問答**都要寫筆記**。
 - `#gpt醫學` 透過 **Codex CLI** 上網（不在 Hermes 本身接搜尋服務，避免影響 Hermes 其他對話）。
+- **未加標記、自動判定的醫學問題改由 Codex 回答**（2026-12-01），但**不寄信**（寄信仍只限明確標記）。
 - **ward_pipeline_runtime 只能唯讀借用**科別表，不修改其程式或設定（另一個專案，使用者之前明確要求維持其範圍）。
 - 修改既有專案結構前，先評估影響並取得使用者同意。
 
@@ -144,7 +146,7 @@ $PY -m medmail.cli --data-dir data/hermes obsidian-backfill \
 2. 寄信在 Discord 回覆之前；若 Discord 回覆失敗，log 會記為 `*_route_failed`，但信可能已寄出。
 3. Claude 或 Codex 登入過期時，Discord 只會顯示「醫學流程失敗」，需看 `plugin.log` 判斷。Claude 可用 `CLAUDE_LOGIN.command` 重新登入。
 4. 同一則 Discord 訊息失敗後不會自動重試（`claude_claims/` 已建立），需重新發一則訊息。
-5. 未加標記、由關鍵字自動判定的醫學問題，仍由 Hermes 自己的模型回答且**不能上網**、也不寄信。關鍵字可能誤判（例：2026-12-01 一句追問被存檔，job `hermes-d5a51d08…`，仍留在 `pending/`）。
+5. 未加標記的醫學問題（v0.5.0 起）改由 Codex 單獨回答：**Codex 看不到 Hermes 在該 thread 的先前對話**，因此在 thread 中的醫學追問會失去上下文；關鍵字也可能誤判一般對話（例：2026-12-01 一句追問被判定為醫學，job `hermes-d5a51d08…` 仍留在 `pending/`）。要保留 Hermes 對話脈絡時，避免在訊息中使用醫學關鍵字，或改進判定規則（見 TODO）。
 6. ward_pipeline_runtime 匯出 SOAP 草稿時仍寫入**未編號**的 `Medicine/<Specialty>/`，會和編號資料夾並存（未處理，等使用者決定）。
 7. 使用者已刪除 vault 的 `Medicine/Obstetrics_Gynecology/`（含一則 2026-06 SOAP 草稿）；是否為刻意刪除未確認。
 8. 2026-12-01 22:01 的 `#醫學 心衰竭診斷與藥物選擇` 是在開放上網前產生，沒有參考指引。
