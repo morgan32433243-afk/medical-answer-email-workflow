@@ -161,7 +161,8 @@ $PY -m medmail.cli --data-dir data/hermes obsidian-backfill \
 7. 使用者已刪除 vault 的 `Medicine/Obstetrics_Gynecology/`（含一則 2026-06 SOAP 草稿）；是否為刻意刪除未確認。
 8. 2026-12-01 22:01 的 `#醫學 心衰竭診斷與藥物選擇` 是在開放上網前產生，沒有參考指引。
 9. 另一套系統 `ai.hermes.email.gateway`（`~/.hermes-email`，醫院信 → Obsidian Daily_Learning）自 2026-11-27 起 Gmail IMAP 認證失敗（`AUTHENTICATIONFAILED`）而暫停；與本專案無程式關聯，需要使用者重新產生 Gmail 應用程式密碼。
-10. 測試必須用 Hermes venv 的 Python；系統 `python3` 是 3.9，`python3.11` 沒有 PyYAML（obsidian 科別測試會退回 Unmapped）。
+10. **重啟 gateway 會中斷進行中的 Claude／Codex 工作且不會通知使用者**：背景 task 不在 gateway 的 drain 範圍內（log 顯示 `active_at_start=0`），被中斷的訊息已建立 `claude_claims/` 所以不會重試，Discord 也收不到失敗訊息。2026-12-01 22:55 的一則 `#c` 即因 22:56 重啟而遺失。**重啟前務必確認** `ps aux | grep -E "claude -p|codex exec"` 沒有進行中的程序。
+11. 測試必須用 Hermes venv 的 Python；系統 `python3` 是 3.9，`python3.11` 沒有 PyYAML（obsidian 科別測試會退回 Unmapped）。
 
 ## 11. 歷史文件（僅供參考，已過時）
 

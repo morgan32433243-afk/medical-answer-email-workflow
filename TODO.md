@@ -49,6 +49,7 @@
 - [ ] **email gateway 停擺**：`ai.hermes.email.gateway` 自 2026-11-27 Gmail IMAP 認證失敗。需使用者重新產生 Gmail 應用程式密碼，填入 `~/.hermes-email/.env`（值含空格必須加雙引號），再重啟該 gateway。
 - [ ] **ward_pipeline 寫入未編號資料夾**：決定是否讓 ward_pipeline_runtime 的 SOAP 匯出也改用 `N-<Specialty>` 編號資料夾（需使用者同意才能動 ward_pipeline）。
 - [ ] **自動判定的上下文問題**：未加標記的醫學問題改由 Codex 回答後，thread 中的醫學追問會失去 Hermes 對話脈絡；觀察誤判與追問情形，必要時改進判定（例如只在 thread 第一則訊息或明確問句時自動分流）。
+- [ ] **重啟中斷進行中工作**：gateway 重啟會讓背景的 Claude／Codex 工作被取消（`CancelledError` 不被 `except Exception` 捕捉），使用者收不到任何訊息。改善方向：開始時寫入 `data/hermes/inflight/<identity>.json`（chat_id、引擎、問題），完成或失敗時刪除；gateway 啟動時（或下次 dispatch 時）掃描殘留項目，在原 thread 通知「上次處理被中斷，請重新發問」或自動重跑。
 - [ ] **登入過期的錯誤訊息**：Claude／Codex 登入失效時，Discord 只顯示泛用失敗訊息；改為辨識認證錯誤並提示重新登入方式。
 - [ ] **回覆順序**：考慮改為先回 Discord 再寄信，或在 Discord 回覆失敗時於 log 明確標示「信已寄出」。
 - [ ] **科別判定準確度**：目前為關鍵字比對；若誤分常見，考慮改由 LLM 判定科別。
