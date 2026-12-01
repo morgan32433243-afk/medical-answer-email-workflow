@@ -174,6 +174,26 @@ def _load_workflow_types():
     return AnswerJob, ConversationMetadata, JobStore, MacOSMailAdapter, load_config
 
 
+def _export_obsidian(*, question: str, answer: str, job_id: str, model: str, route: str,
+                     store: Any = None) -> str:
+    """Write the Obsidian learning note. Fail-open: returns a status, never raises."""
+    try:
+        root = str(_workflow_root())
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from medmail.obsidian import write_note
+        created_at = store.metadata(job_id).get("created_at", "") if store is not None else ""
+        path = write_note(
+            question=question, answer=answer, job_id=job_id,
+            created_at=created_at or datetime.now(timezone.utc).isoformat(), model=model, route=route,
+            mail_trigger="explicit" if _is_explicit_medmail(question) else "auto-detected",
+        )
+        return "written" if path else "disabled"
+    except Exception as exc:
+        _audit(f"obsidian_failed job_id={job_id} type={type(exc).__name__}")
+        return "failed"
+
+
 def _job_id(session_id: str, question: str, response_text: str) -> str:
     digest = hashlib.sha256(
         (session_id + "\0" + question + "\0" + response_text).encode("utf-8")
@@ -289,7 +309,9 @@ def _on_transform_llm_output(
         html_path = (folder / "report.html").resolve()
         if not html_path.is_file():
             raise FileNotFoundError("report.html was not created")
-        _audit(f"exported job_id={job_id} platform=discord mail={mail_status}")
+        note_status = _export_obsidian(question=question, answer=review_note, job_id=job_id,
+                                       model=model or "unknown", route="hermes", store=store)
+        _audit(f"exported job_id={job_id} platform=discord mail={mail_status} obsidian={note_status}")
         return response_text.rstrip() + f"\n\nMEDIA:{html_path}"
     except Exception as exc:
         _audit(f"export_failed type={type(exc).__name__}")
@@ -343,6 +365,9 @@ async def _run_claude_dispatch(adapter, chat_id: str, question: str, identity: s
             model="claude-sonnet (Claude Code)", created_at=datetime.now(timezone.utc).isoformat(),
             conversation=ConversationMetadata(platform="discord", conversation_id=chat_id), job_id=job_id))
         state, folder = store.locate(job_id)
+        note_status = await asyncio.to_thread(
+            _export_obsidian, question=question, answer=note, job_id=job_id,
+            model="claude-sonnet (Claude Code)", route="claude", store=store)
         status = "disabled"
         if _auto_send_enabled():
             try:
@@ -360,7 +385,7 @@ async def _run_claude_dispatch(adapter, chat_id: str, question: str, identity: s
             await adapter.send(chat_id, chunk)
         await adapter.send_document(chat_id, str(folder / "report.html"))
         await adapter.send(chat_id, "Claude Sonnet 已完成；郵件狀態：" + status + "（submitted 表示 Mail 已接受，不代表收件端已送達）。")
-        _audit(f"claude_exported job_id={job_id} mail={status}")
+        _audit(f"claude_exported job_id={job_id} mail={status} obsidian={note_status}")
     except Exception as exc:
         _audit(f"claude_route_failed type={type(exc).__name__}")
         logger.warning("Claude route failed (%s)", type(exc).__name__)

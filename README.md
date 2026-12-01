@@ -62,6 +62,29 @@ User-local plugin 位於 `~/.hermes/plugins/medical-answer-export/`。它只處�
 
 `hermes_adapter.py` 仍保留作為可獨立測試的 JSON ingress wrapper。JSON 必須含 `question`、`answer_markdown`、`model`，可含 `created_at`、`conversation`（platform/conversation_id/thread_id/message_id/channel_id）和 `attachments`。
 
+## Obsidian 學習筆記（v0.3.0）
+
+每個被存檔的醫學問答（`#醫學` 的 Claude 路徑、`#gpt醫學`、Hermes 依關鍵字自動判定的醫學問題）都會另外寫一則筆記到 Obsidian vault：
+
+```
+Medicine/<科別>/YYYY/MM/YYYY-MM-DD_QA_<問題摘要>.md
+```
+
+- 科別以 `ward_pipeline_runtime/taxonomy/clinical_specialty_map.yml` 的 12 科關鍵字判定（**唯讀**，不 import ward_pipeline 程式）；問題文字權重高於回答。分數不足或平手時放入 `Medicine/Unmapped_Clinical_Domain/`。
+- 檔名與 `note_type: "medical_qa"` 與 ward SOAP 草稿（`ward_soap_draft`）區隔，不會撞名。frontmatter 含 `question`、`date`、`model`、`route`（claude/hermes）、`mail_trigger`（explicit/auto-detected）、`specialty`、`tags`。
+- 日期以 Asia/Taipei 計；同一 job 重播會找到既有筆記，不重複建立；同名不同 job 會加 job ID 後綴。
+- vault 路徑：`MEDMAIL_OBSIDIAN_VAULT`，未設定時用 Hermes `.env` 的 `OBSIDIAN_VAULT_PATH`；設為 `off` 可停用。科別表可用 `MEDMAIL_TAXONOMY_FILE` 覆寫。
+- Fail-open：寫入失敗只記 `plugin.log` 的 `obsidian_failed`，不影響 Discord 回覆與寄信。
+
+補寫既有問答（以 Hermes runtime 執行，因需 PyYAML）：
+
+```sh
+~/.hermes/hermes-agent/venv/bin/python -m medmail.cli --data-dir data/hermes obsidian-backfill \
+  --vault "$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents" --skip-job <job_id>
+```
+
+`hermes_plugin/` 是部署到 `~/.hermes/plugins/medical-answer-export/` 的副本；修改後請複製部署並 `hermes gateway restart`。
+
 ## 已知差異
 
 - Discord 沒有可靠的原生表格：表格改為附件提示；完整表格在 HTML。
@@ -72,6 +95,6 @@ User-local plugin 位於 `~/.hermes/plugins/medical-answer-export/`。它只處�
 ## 測試
 
 ```sh
-python3.11 -m unittest discover -s tests -v
-python3.11 -m unittest discover -s ~/.hermes/plugins/medical-answer-export -p 'test_plugin.py' -v
+~/.hermes/hermes-agent/venv/bin/python -m unittest discover -s tests -v
+~/.hermes/hermes-agent/venv/bin/python -m unittest discover -s hermes_plugin -p 'test_plugin.py' -v
 ```

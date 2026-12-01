@@ -1,0 +1,87 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from medmail import obsidian
+from medmail.models import AnswerJob
+from medmail.storage import JobStore
+
+TAXONOMY = {"specialties": {
+    "pulmonology": {"obsidian_folder": "Medicine/Pulmonology",
+                    "strong_keywords": ["interstitial lung disease", "間質性肺病"], "aliases": ["ild"]},
+    "nephrology": {"obsidian_folder": "Medicine/Nephrology",
+                   "strong_keywords": ["hyperkalemia", "高血鉀"], "aliases": ["aki"]},
+    "bad": {"obsidian_folder": "../outside", "strong_keywords": ["anything"]},
+}}
+SPECS = obsidian.specialties_from_mapping(TAXONOMY)
+
+
+def _write(vault, **kw):
+    args = dict(question="#醫學 間質性肺病診斷以及治療", answer="# ILD\n內容", job_id="claude-abc12345",
+                created_at="2026-12-01T11:30:46+00:00", model="m", route="claude",
+                mail_trigger="explicit", vault=vault, specialties=SPECS)
+    args.update(kw)
+    return obsidian.write_note(**args)
+
+
+class ObsidianTests(unittest.TestCase):
+    def test_unsafe_taxonomy_folder_is_ignored(self):
+        self.assertEqual({s.id for s in SPECS}, {"pulmonology", "nephrology"})
+
+    def test_classifies_by_question_and_falls_back_to_unmapped(self):
+        self.assertEqual(obsidian.classify("高血鉀處置", "", SPECS).folder, "Medicine/Nephrology")
+        self.assertEqual(obsidian.classify("ILD workup", "", SPECS).specialty, "pulmonology")
+        self.assertEqual(obsidian.classify("類固醇換算", "", SPECS).folder, obsidian.UNMAPPED_FOLDER)
+        self.assertEqual(obsidian.classify("ILD 與 AKI", "", SPECS).specialty, "unmapped")  # tie
+        self.assertEqual(obsidian.classify("hyperkalemia", "", ()).specialty, "unmapped")
+        self.assertEqual(obsidian.classify("kidney", "", SPECS).specialty, "unmapped")  # 'aki' not a word match
+
+    def test_note_path_frontmatter_and_idempotent_replay(self):
+        with tempfile.TemporaryDirectory() as d:
+            vault = Path(d)
+            path = _write(vault)
+            self.assertEqual(path.relative_to(vault).as_posix(),
+                             "Medicine/Pulmonology/2026/12/2026-12-01_QA_間質性肺病診斷以及治療.md")
+            text = path.read_text(encoding="utf-8")
+            self.assertIn('note_type: "medical_qa"', text)
+            self.assertIn('question: "間質性肺病診斷以及治療"', text)
+            self.assertIn('specialty: "pulmonology"', text)
+            self.assertIn("# ILD", text)
+            self.assertEqual(_write(vault), path)  # replay returns the same note
+            other = _write(vault, job_id="claude-zzzz9999")
+            self.assertTrue(other.name.endswith("_zzzz9999.md"))
+            self.assertEqual(len(list(path.parent.iterdir())), 2)
+
+    def test_local_date_uses_taipei_and_topic_is_filesystem_safe(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = _write(Path(d), question="a/b:c? 高血鉀 #醫學", created_at="2026-12-31T17:00:00+00:00")
+            self.assertEqual(path.parent.relative_to(d).as_posix(), "Medicine/Nephrology/2027/01")
+            self.assertEqual(path.name, "2027-01-01_QA_a-b-c-高血鉀.md")
+
+    def test_disabled_without_vault_and_missing_vault_raises(self):
+        with patch.dict(os.environ, {"MEDMAIL_OBSIDIAN_VAULT": "off", "OBSIDIAN_VAULT_PATH": "/x"}):
+            self.assertIsNone(_write(None))
+        with self.assertRaises(FileNotFoundError):
+            _write(Path("/nonexistent/vault"))
+
+    def test_backfill_skips_test_jobs(self):
+        with tempfile.TemporaryDirectory() as d:
+            data, vault = Path(d, "data"), Path(d, "vault")
+            vault.mkdir()
+            store = JobStore(data)
+            for job_id, model in (("hermes-1", "gpt"), ("hermes-2", "system-test"), ("hermes-3", "gpt")):
+                store.create(AnswerJob(question="高血鉀", answer_markdown="ans", model=model,
+                                       created_at="2026-12-01T00:00:00+00:00", job_id=job_id))
+            store.move("hermes-1", "submitted")
+            with patch.object(obsidian, "load_specialties", return_value=SPECS):
+                results = dict(obsidian.backfill(data, vault=vault, skip_jobs=["hermes-3"]))
+            self.assertEqual(results["hermes-2"], "skipped")
+            self.assertEqual(results["hermes-3"], "skipped")
+            self.assertTrue(Path(results["hermes-1"]).is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

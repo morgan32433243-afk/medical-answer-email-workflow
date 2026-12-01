@@ -3,6 +3,7 @@ import importlib.util
 import os
 import tempfile
 import types
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -19,7 +20,7 @@ class Adapter:
 
 class RouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_authorization_and_duplicate_and_generation(self):
-        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MEDMAIL_DATA_DIR": d, "MEDMAIL_AUTO_SEND": "0"}):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MEDMAIL_DATA_DIR": d, "MEDMAIL_AUTO_SEND": "0", "MEDMAIL_OBSIDIAN_VAULT": d}):
             adapter = Adapter()
             platform = types.SimpleNamespace(value="discord")
             # SimpleNamespace is unhashable; the adapter map accepts any key.
@@ -37,9 +38,12 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("CLAUDE RESULT", adapter.messages)
             self.assertIn("DOCUMENT", adapter.messages)
             self.assertTrue(any("disabled" in x for x in adapter.messages))
+            notes = list(Path(d).glob("Medicine/*/*/*/*_QA_test.md"))
+            self.assertEqual(len(notes), 1)
+            self.assertIn('route: "claude"', notes[0].read_text(encoding="utf-8"))
 
     async def test_failure_does_not_mail(self):
-        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MEDMAIL_DATA_DIR": d, "MEDMAIL_AUTO_SEND": "1"}):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MEDMAIL_DATA_DIR": d, "MEDMAIL_AUTO_SEND": "1", "MEDMAIL_OBSIDIAN_VAULT": d}):
             adapter = Adapter()
             with patch.object(plugin, "_claude_answer", side_effect=RuntimeError("offline")), patch.object(plugin, "_load_workflow_types") as loader:
                 await plugin._run_claude_dispatch(adapter, "chat", "#醫學 test", "a" * 64)

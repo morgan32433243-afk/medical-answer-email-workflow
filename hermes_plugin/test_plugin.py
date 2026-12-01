@@ -29,6 +29,10 @@ class MedicalAnswerExportPluginTests(unittest.TestCase):
         os.environ["MEDMAIL_WORKFLOW_ROOT"] = "/Users/morgan/medical-answer-email-workflow"
         os.environ["MEDMAIL_AUTO_SEND"] = "0"
         os.environ.pop("MEDMAIL_CONFIG", None)
+        self.old_vault = os.environ.get("MEDMAIL_OBSIDIAN_VAULT")
+        self.vault = Path(self.temp.name) / "vault"
+        self.vault.mkdir()
+        os.environ["MEDMAIL_OBSIDIAN_VAULT"] = str(self.vault)
         with plugin._lock:
             plugin._turns.clear()
 
@@ -49,7 +53,21 @@ class MedicalAnswerExportPluginTests(unittest.TestCase):
             os.environ.pop("MEDMAIL_CONFIG", None)
         else:
             os.environ["MEDMAIL_CONFIG"] = self.old_config
+        if self.old_vault is None:
+            os.environ.pop("MEDMAIL_OBSIDIAN_VAULT", None)
+        else:
+            os.environ["MEDMAIL_OBSIDIAN_VAULT"] = self.old_vault
         self.temp.cleanup()
+
+    def test_obsidian_failure_does_not_block_reply(self):
+        os.environ["MEDMAIL_OBSIDIAN_VAULT"] = str(Path(self.temp.name) / "missing-vault")
+        plugin._on_pre_llm_call(session_id="s-fail", user_message="#醫學 高血鉀", platform="discord")
+        result = plugin._on_transform_llm_output(
+            response_text="answer", session_id="s-fail", model="m", platform="discord")
+        self.assertIn("MEDIA:", result)
+        log = (Path(self.temp.name) / "logs" / "plugin.log").read_text(encoding="utf-8")
+        self.assertIn("obsidian_failed", log)
+        self.assertIn("obsidian=failed", log)
 
     def test_setup_discussion_does_not_trigger(self):
         text = "我想把醫學問題整理起來寄信，請接上 Hermes plugin workflow"
@@ -118,6 +136,9 @@ class MedicalAnswerExportPluginTests(unittest.TestCase):
         html = (pending[0] / "report.html").read_text(encoding="utf-8")
         self.assertIn("<table>", html)
         self.assertIn("醫療內容需由醫師確認", html)
+        notes = list(self.vault.glob("Medicine/*/*/*/*_QA_*.md"))
+        self.assertEqual(len(notes), 1)
+        self.assertIn('mail_trigger: "auto-detected"', notes[0].read_text(encoding="utf-8"))
 
     def test_replay_is_idempotent(self):
         kwargs = dict(

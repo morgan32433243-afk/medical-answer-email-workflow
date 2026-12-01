@@ -24,11 +24,17 @@ def main(argv=None):
     inspect = sub.add_parser("inspect"); inspect.add_argument("job_id"); inspect.add_argument("--limit", type=int, default=1900)
     send = sub.add_parser("send"); send.add_argument("job_id"); send.add_argument("--config"); send.add_argument("--dry-run", action="store_true", default=True); send.add_argument("--send", action="store_true")
     retry = sub.add_parser("retry-failed"); retry.add_argument("job_id")
+    backfill = sub.add_parser("obsidian-backfill"); backfill.add_argument("--vault"); backfill.add_argument("--skip-job", action="append", default=[])
     args = parser.parse_args(argv); store = _store(args)
     if args.command == "ingest":
         job = AnswerJob.from_mapping(json.loads(Path(args.input_json).read_text(encoding="utf-8"))); job_id = store.create(job); _show_plan(store, job_id, args.limit); return 0
     if args.command == "inspect": _show_plan(store, args.job_id, args.limit); return 0
     if args.command == "retry-failed": print(store.retry(args.job_id)); return 0
+    if args.command == "obsidian-backfill":
+        from .obsidian import backfill as run_backfill
+        for job_id, result in run_backfill(Path(args.data_dir), vault=Path(args.vault).expanduser() if args.vault else None, skip_jobs=args.skip_job):
+            print(job_id, result)
+        return 0
     if args.command == "send":
         state, folder = store.locate(args.job_id)
         if state != "pending": raise ValueError("only pending jobs can be sent")
