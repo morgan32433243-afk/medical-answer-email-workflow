@@ -66,8 +66,10 @@ User-local plugin 位於 `~/.hermes/plugins/medical-answer-export/`。它只處�
 
 | Discord 指令 | 回答引擎 | 上網方式 | 限制 |
 |---|---|---|---|
-| `#醫學 問題` | Claude Code（`claude -p --model sonnet`） | Anthropic 原生 WebSearch／WebFetch | 只開放這兩個工具；`--safe-mode`、`--strict-mcp-config`、不保存 session |
-| `#gpt醫學 問題` | Codex CLI（`codex exec`，預設 `gpt-5.6-sol`，可用 `MEDMAIL_CODEX_MODEL` 覆寫） | OpenAI 原生 `web_search="live"` | `--ignore-user-config`、read-only sandbox、`--ephemeral`；停用 shell、unified_exec、apps、plugins、browser、computer use、multi-agent、hooks |
+| `#c 問題`（或 `#醫學 問題`） | Claude Code（`claude -p --model sonnet`） | Anthropic 原生 WebSearch／WebFetch | 只開放這兩個工具；`--safe-mode`、`--strict-mcp-config`、不保存 session |
+| `#g 問題`（或 `#gpt醫學 問題`） | Codex CLI（`codex exec`，預設 `gpt-5.6-sol`，可用 `MEDMAIL_CODEX_MODEL` 覆寫） | OpenAI 原生 `web_search="live"` | `--ignore-user-config`、read-only sandbox、`--ephemeral`；停用 shell、unified_exec、apps、plugins、browser、computer use、multi-agent、hooks |
+
+短標籤 `#c`／`#g`（v0.6.0）只在訊息開頭有效、不分大小寫，也接受中文鍵盤的全形 `＃`；效果與舊標籤完全相同（含寄信）。舊標籤也接受全形 `＃`。
 
 未加標記、但被關鍵字判定為醫學的問題（不含 `/` 開頭的指令）也由 Codex 回答並寫 Obsidian 筆記，但**不寄信**（v0.5.0）。
 

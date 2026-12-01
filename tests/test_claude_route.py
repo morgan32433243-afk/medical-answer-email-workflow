@@ -151,3 +151,38 @@ class AutoDetectedRouteTests(unittest.IsolatedAsyncioTestCase):
         adapter = Adapter()
         for text in ("幫我整理明天的行程", "/skill vancomycin", "我想把醫學問題寄信，請接上 Hermes plugin workflow"):
             self.assertIsNone(plugin._on_claude_dispatch(self._event(text, "m-" + text), self._gateway(adapter)))
+
+
+class ShortTagTests(unittest.TestCase):
+    def test_short_tags_pick_engine_and_count_as_explicit(self):
+        for text, gpt in (("#c 低血鈉", False), ("#C 低血鈉", False), ("＃c 低血鈉", False),
+                          ("#g 低血鈉", True), ("#G 低血鈉", True), ("＃g 低血鈉", True),
+                          ("＃醫學 低血鈉", False), ("#gpt醫學 低血鈉", True), ("#醫學 低血鈉", False)):
+            self.assertTrue(plugin._is_explicit_medmail(text), text)
+            self.assertEqual(bool(plugin._GPT_RE.match(text)), gpt, text)
+
+    def test_short_tags_only_at_start(self):
+        for text in ("請看 #c 這個", "#cardiology", "#go 吃飯", "C diff 感染", "c 低血鈉"):
+            self.assertFalse(plugin._is_explicit_medmail(text), text)
+
+    def test_obsidian_strips_short_tags(self):
+        from medmail import obsidian
+        self.assertEqual(obsidian.topic_from_question("#g 低血鈉處置"), "低血鈉處置")
+        self.assertEqual(obsidian.topic_from_question("＃c 低血鈉 處置"), "低血鈉-處置")
+        self.assertEqual(obsidian.topic_from_question("#cardiology 心衰竭"), "cardiology-心衰竭")
+
+
+class ShortTagDispatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_short_tags_route_and_mail(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MEDMAIL_DATA_DIR": d, "MEDMAIL_AUTO_SEND": "0", "MEDMAIL_OBSIDIAN_VAULT": d}):
+            adapter = Adapter()
+            gateway = types.SimpleNamespace(_is_user_authorized=lambda s: True, adapters=types.SimpleNamespace(get=lambda k: adapter))
+            source = types.SimpleNamespace(platform=types.SimpleNamespace(value="discord"), chat_id="chat")
+            with patch.object(plugin, "_run_claude_dispatch") as run, patch.object(plugin.asyncio, "get_running_loop") as loop:
+                r1 = plugin._on_claude_dispatch(types.SimpleNamespace(source=source, text="#c 低血鈉", message_id="1"), gateway)
+                r2 = plugin._on_claude_dispatch(types.SimpleNamespace(source=source, text="＃g 低血鈉", message_id="2"), gateway)
+            self.assertEqual(r1["reason"], "Claude medical route")
+            self.assertEqual(r2["reason"], "Codex medical route")
+            calls = run.call_args_list
+            self.assertEqual(calls[0].args[4], "claude"); self.assertTrue(calls[0].kwargs["send_mail"])
+            self.assertEqual(calls[1].args[4], "codex"); self.assertTrue(calls[1].kwargs["send_mail"])

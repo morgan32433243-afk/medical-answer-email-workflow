@@ -20,7 +20,9 @@ DEFAULT_TAXONOMY_FILE = Path("/Users/morgan/ward_pipeline_runtime/taxonomy/clini
 UNMAPPED_FOLDER = "Medicine/Unmapped_Clinical_Domain"
 NOTE_TYPE = "medical_qa"
 _TAIPEI = timezone(timedelta(hours=8))
-_MARKER_RE = re.compile(r"(?:^|\s)(?:#gpt醫學|#醫學|#medical|/medmail|\[medmail\])(?=\s|$)", re.I)
+_MARKER_RE = re.compile(
+    r"^\s*[#＃][cg](?=\s|$)"
+    r"|(?:^|\s)(?:[#＃]gpt醫學|[#＃]醫學|[#＃]medical|/medmail|\[medmail\])(?=\s|$)", re.I)
 _UNSAFE_RE = re.compile(r'[\\/:*?"<>|#^\[\]{}\x00-\x1f]+')
 _ANSWER_SCAN_CHARS = 4000
 _MIN_SCORE = 3

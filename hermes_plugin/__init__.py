@@ -20,8 +20,11 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 _DEFAULT_WORKFLOW_ROOT = Path("/Users/morgan/medical-answer-email-workflow")
-_EXPLICIT_RE = re.compile(r"(?:^|\s)(?:#gpt醫學|#醫學|#medical|/medmail|\[medmail\])(?:\s|$)", re.I)
-_GPT_RE = re.compile(r"^#gpt醫學(?:\s|$)", re.I)
+# Explicit markers (mail-enabled). Full-width ＃ from Chinese keyboards is accepted.
+_EXPLICIT_RE = re.compile(r"(?:^|\s)(?:[#＃]gpt醫學|[#＃]醫學|[#＃]medical|/medmail|\[medmail\])(?:\s|$)", re.I)
+# Short tags, only at the very start: #c → Claude, #g → Codex/GPT.
+_SHORT_TAG_RE = re.compile(r"^[#＃][cg](?:\s|$)", re.I)
+_GPT_RE = re.compile(r"^(?:[#＃]gpt醫學|[#＃]g)(?:\s|$)", re.I)
 _SENDER_PREFIX_RE = re.compile(r"^\[[^\]\n]{1,80}\]\s*")
 
 # Strong terms are sufficiently clinical to trigger alone. Weak terms require two
@@ -107,8 +110,12 @@ def _clean_question(text: str) -> str:
     return _SENDER_PREFIX_RE.sub("", (text or "").strip(), count=1)
 
 
+def _has_marker(cleaned: str) -> bool:
+    return bool(_EXPLICIT_RE.search(cleaned) or _SHORT_TAG_RE.match(cleaned))
+
+
 def _is_explicit_medmail(text: str) -> bool:
-    return bool(_EXPLICIT_RE.search(_clean_question(text)))
+    return _has_marker(_clean_question(text))
 
 
 def _auto_send_enabled() -> bool:
@@ -123,7 +130,7 @@ def _is_medical_question(text: str) -> bool:
     raw = _clean_question(text)
     if not raw:
         return False
-    if _EXPLICIT_RE.search(raw):
+    if _has_marker(raw):
         return True
     lowered = raw.casefold()
     strong = sum(1 for term in _STRONG_TERMS if term in lowered)

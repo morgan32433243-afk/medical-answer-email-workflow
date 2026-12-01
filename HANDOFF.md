@@ -16,14 +16,15 @@ Hermes 外掛把問題交給 **Claude Code** 或 **Codex CLI**（兩者都會上
 
 | 項目 | 狀態 |
 |---|---|
-| Hermes 外掛 `medical-answer-export` | v0.5.0，已部署並載入，hooks：`pre_gateway_dispatch`、`pre_llm_call`、`transform_llm_output` |
+| Hermes 外掛 `medical-answer-export` | v0.6.0，已部署並載入，hooks：`pre_gateway_dispatch`、`pre_llm_call`、`transform_llm_output` |
 | `#醫學` → Claude Code（Sonnet，WebSearch/WebFetch） | ✅ 2026-12-01 22:28 實測成功（肝功能異常鑑別診斷，約 4 分 50 秒） |
 | `#gpt醫學` → Codex CLI（gpt-5.6-sol，原生 web_search） | ✅ 2026-12-01 22:28 實測成功（急性膽道炎，約 2 分 20 秒） |
 | 回答附「## 參考指引」（名稱、年份、網址、查證日期） | ✅ 兩條路徑皆有 |
 | Obsidian 依科別寫入筆記 | ✅ |
 | 寄信到醫院信箱 | ✅ Mail.app「寄件備份」有信；**醫院端實際收件尚待使用者確認** |
 | 未加標記、自動判定的醫學問題 → Codex（可上網，不寄信） | ✅ 2026-12-01 起（v0.5.0） |
-| 測試 | workflow 25/25、plugin 14/14 通過 |
+| 短標籤 `#c`（Claude）／`#g`（Codex），含寄信 | ✅ 2026-12-01 起（v0.6.0） |
+| 測試 | workflow 29/29、plugin 14/14 通過 |
 | GitHub 備份 | `git@github.com:morgan32433243-afk/medical-answer-email-workflow.git`（private），`main` 已同步 |
 
 ## 3. 資料流
@@ -33,8 +34,9 @@ Discord 訊息
   └─ Hermes 主 gateway（launchd: ai.hermes.gateway, HERMES_HOME=~/.hermes）
        └─ 外掛 ~/.hermes/plugins/medical-answer-export/__init__.py
             ├─ pre_gateway_dispatch（在 Hermes LLM 之前攔截，需通過 gateway 授權）
-            │    ├─ 「#gpt醫學 …」         → engine=codex，會寄信
-            │    ├─ 「#醫學 / #medical / /medmail / [medmail] …」→ engine=claude，會寄信
+            │    ├─ 「#g …」或「#gpt醫學 …」 → engine=codex，會寄信
+            │    ├─ 「#c …」或「#醫學 / #medical / /medmail / [medmail] …」→ engine=claude，會寄信
+            │    │    （#c／#g 只在訊息開頭有效、不分大小寫；# 可用全形 ＃）
             │    └─ 未加標記、關鍵字判定為醫學（且不是 / 開頭的指令）→ engine=codex，**不寄信**
             │    → 建立 data/hermes/claude_claims/<sha256(chat_id+message_id)>（防重複）
             │    → 背景 task：_run_claude_dispatch(…, engine)
@@ -135,6 +137,7 @@ $PY -m medmail.cli --data-dir data/hermes obsidian-backfill \
 - **只寄問題與回答，絕不含病人識別資訊**（姓名、病歷號、床號等）。
 - 筆記放進**依科別的編號資料夾**，不是單一 QA 資料夾。
 - `#醫學`、`#gpt醫學`、自動判定的醫學問答**都要寫筆記**。
+- 標籤：**`#c` = Claude、`#g` = Codex**（2026-12-01 使用者選定，取代需切換鍵盤的長標籤；舊標籤保留相容）。
 - `#gpt醫學` 透過 **Codex CLI** 上網（不在 Hermes 本身接搜尋服務，避免影響 Hermes 其他對話）。
 - **未加標記、自動判定的醫學問題改由 Codex 回答**（2026-12-01），但**不寄信**（寄信仍只限明確標記）。
 - **ward_pipeline_runtime 只能唯讀借用**科別表，不修改其程式或設定（另一個專案，使用者之前明確要求維持其範圍）。
