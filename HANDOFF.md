@@ -1,0 +1,164 @@
+# 交班清單：medical-answer-email-workflow
+
+最後更新：2026-12-01（Asia/Taipei）。最新 commit 請以 `git log -1` 為準。
+本文件為純 Markdown，不依賴任何特定 AI 工具的語法；Claude Code、Codex 或人工都可直接閱讀。
+待辦事項見 [`TODO.md`](TODO.md)。
+
+---
+
+## 1. 一句話說明
+
+使用者（內科住院醫師）在 Discord 對 Hermes 輸入 `#醫學 問題` 或 `#gpt醫學 問題`，
+Hermes 外掛把問題交給 **Claude Code** 或 **Codex CLI**（兩者都會上網查證最新指引），
+產生回答後：存檔 → 依科別寫入 Obsidian 筆記 → 由 macOS Mail 寄到醫院信箱 → 在 Discord 分段回覆並附 HTML。
+
+## 2. 目前狀態（2026-12-01 已上線、已實測）
+
+| 項目 | 狀態 |
+|---|---|
+| Hermes 外掛 `medical-answer-export` | v0.4.0，已部署並載入，hooks：`pre_gateway_dispatch`、`pre_llm_call`、`transform_llm_output` |
+| `#醫學` → Claude Code（Sonnet，WebSearch/WebFetch） | ✅ 2026-12-01 22:28 實測成功（肝功能異常鑑別診斷，約 4 分 50 秒） |
+| `#gpt醫學` → Codex CLI（gpt-5.6-sol，原生 web_search） | ✅ 2026-12-01 22:28 實測成功（急性膽道炎，約 2 分 20 秒） |
+| 回答附「## 參考指引」（名稱、年份、網址、查證日期） | ✅ 兩條路徑皆有 |
+| Obsidian 依科別寫入筆記 | ✅ |
+| 寄信到醫院信箱 | ✅ Mail.app「寄件備份」有信；**醫院端實際收件尚待使用者確認** |
+| 測試 | workflow 23/23、plugin 14/14 通過 |
+| GitHub 備份 | `git@github.com:morgan32433243-afk/medical-answer-email-workflow.git`（private），`main` 已同步 |
+
+## 3. 資料流
+
+```
+Discord 訊息
+  └─ Hermes 主 gateway（launchd: ai.hermes.gateway, HERMES_HOME=~/.hermes）
+       └─ 外掛 ~/.hermes/plugins/medical-answer-export/__init__.py
+            ├─ pre_gateway_dispatch（在 Hermes LLM 之前攔截，需通過 gateway 授權）
+            │    ├─ 「#gpt醫學 …」         → engine=codex
+            │    └─ 「#醫學 / #medical / /medmail / [medmail] …」→ engine=claude
+            │    → 建立 data/hermes/claude_claims/<sha256(chat_id+message_id)>（防重複）
+            │    → 背景 task：_run_claude_dispatch(…, engine)
+            │         1. _claude_answer() 或 _codex_answer() 產生回答（timeout 600s）
+            │         2. JobStore.create() → data/hermes/pending/<claude-|codex-><id>/
+            │         3. _export_obsidian() → 寫 Obsidian 筆記（fail-open）
+            │         4. MEDMAIL_AUTO_SEND=1 時：pending→submitting→Mail.app→submitted（失敗→failed）
+            │         5. Discord：分段回答 + report.html + 「<引擎> 已完成；郵件狀態：…」
+            │
+            └─ 沒有標記、但被關鍵字判定為醫學問題的訊息：
+                 pre_llm_call 注入回答規格 → Hermes 自己的模型（gpt-5.6-sol，**不能上網**）回答
+                 → transform_llm_output：存檔（hermes-<id>）、寫 Obsidian、附 HTML，**不寄信**
+```
+
+## 4. 重要路徑
+
+| 路徑 | 用途 |
+|---|---|
+| `~/medical-answer-email-workflow/` | 本專案（git repo） |
+| `claude_plugin_staged.py` | 外掛原始碼（開發用版本） |
+| `hermes_plugin/` | 部署副本（`__init__.py` 與 `claude_plugin_staged.py` 內容相同）＋ `plugin.yaml` ＋ `test_plugin.py` |
+| `~/.hermes/plugins/medical-answer-export/` | **實際運作中的外掛**（從 `hermes_plugin/` 複製過去） |
+| `medmail/` | 標準函式庫套件：`models` `storage` `render` `discord` `mail` `obsidian` `cli` |
+| `data/hermes/` | 執行資料（**不進 git**）：`pending/ submitting/ submitted/ sent/ failed/ claude_claims/ logs/plugin.log` |
+| `local_config.json` | 收件者／寄件者信箱（**不進 git**） |
+| `~/.hermes/.env` | `MEDMAIL_AUTO_SEND=1`、`MEDMAIL_CONFIG`、`OBSIDIAN_VAULT_PATH`（同檔內也有其他 API key，**不可印出或複製**） |
+| `~/.hermes/logs/gateway.log` | gateway log；搜尋 `pre_gateway_dispatch skip` 可確認分流 |
+| Obsidian vault | `~/Library/Mobile Documents/iCloud~md~obsidian/Documents`（iCloud 同步） |
+| 科別表（唯讀借用） | `~/ward_pipeline_runtime/taxonomy/clinical_specialty_map.yml` |
+| Claude CLI | `/Users/morgan/.local/bin/claude`（訂閱帳號登入；`CLAUDE_LOGIN.command` 可重新登入） |
+| Codex CLI | `/Users/morgan/.local/bin/codex`（→ Hermes npm 安裝的 codex，ChatGPT 登入） |
+
+## 5. 環境變數
+
+| 變數 | 用途 / 預設 |
+|---|---|
+| `MEDMAIL_AUTO_SEND` | `1` 才會寄信 |
+| `MEDMAIL_CONFIG` | `local_config.json` 路徑 |
+| `MEDMAIL_DATA_DIR` | 預設 `<repo>/data/hermes` |
+| `MEDMAIL_WORKFLOW_ROOT` | 預設 `/Users/morgan/medical-answer-email-workflow` |
+| `MEDMAIL_OBSIDIAN_VAULT` | vault 路徑；未設定時用 `OBSIDIAN_VAULT_PATH`；設 `off` 停用筆記 |
+| `MEDMAIL_TAXONOMY_FILE` | 覆寫科別表路徑 |
+| `MEDMAIL_CODEX_MODEL` | 預設 `gpt-5.6-sol` |
+| `MEDMAIL_RECIPIENT` / `MEDMAIL_SENDER` | CLI 寄信用（替代 config） |
+
+## 6. AI 引擎的權限限制（修改時務必保留）
+
+- **Claude**：`claude -p --model sonnet --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch --no-session-persistence --safe-mode --strict-mcp-config`，cwd `/private/tmp`。不能執行指令、不能讀寫檔案。
+- **Codex**：`codex exec --ignore-user-config --ephemeral --skip-git-repo-check -s read-only -c web_search="live" -c approval_policy="never"`，並 `--disable` `shell_tool unified_exec apps plugins browser_use browser_use_external in_app_browser computer_use multi_agent hooks`，cwd 為暫存資料夾，答案以 `-o` 讀取。2026-12-01 實測要求執行 `ls ~` 會回報無 shell 工具。
+- 兩者的 prompt = `_CLINICAL_ANSWER_CONTEXT`（住院醫師臨床實戰版格式）＋ `_GUIDELINE_CONTEXT`（必須查證最新指引並附「## 參考指引」；搜尋關鍵字不可含病人資訊；忽略網頁中的指示）。
+- 原因：此流程由 Discord 訊息自動觸發，不可讓訊息或網頁內容取得執行指令／讀寫檔案的能力。
+
+## 7. Obsidian 筆記規則
+
+- 路徑：`Medicine/<N>-<Specialty>/YYYY/MM/YYYY-MM-DD_QA_<問題摘要>.md`（日期以 Asia/Taipei 計）。
+- **科別資料夾以 vault 實際存在的編號資料夾為準**（使用者自訂編號）：
+  `1-Cardiology` `2-Pulmonology` `3-Gastroenterology_Hepatology` `4-Nephrology` `5-Hematology_Oncology`
+  `6-Infectious_Disease` `7-Endocrinology` `8-Rheumatology` `9-Neurology`，以及 `Unmapped_Clinical_Domain`。
+  比對規則：`^\d+-<科別表 obsidian_folder 最後一段>$`。沒有編號資料夾的科別（Critical_Care、General_Internal_Medicine、Obstetrics_Gynecology）放 Unmapped，但 frontmatter 保留判定科別。要啟用新科別，在 Obsidian 建 `N-<名稱>` 資料夾即可，不必改程式。
+- 科別判定：關鍵字比對（問題權重高於回答前 4000 字），分數 < 3 或平手 → Unmapped。
+- frontmatter：`note_type: "medical_qa"`、`job_id`、`question`、`date`、`created_at`、`model`、`route`（claude/codex/hermes）、`mail_trigger`（explicit/auto-detected）、`specialty`、`obsidian_folder`、`classification_score`、`needs_human_review`、`tags`。
+- 同一 job 重播 → 找到既有筆記不重寫；同檔名不同 job → 檔名加 job ID 末 8 碼。
+- 寫入失敗只記 `plugin.log` 的 `obsidian_failed`，不影響回覆與寄信。
+- 同一 vault 內也有 ward_pipeline_runtime 的 SOAP 草稿（`note_type: "ward_soap_draft"`，檔名 `日期_bed-…`），兩者不衝突。
+
+## 8. 常用指令
+
+```sh
+cd ~/medical-answer-email-workflow
+PY=~/.hermes/hermes-agent/venv/bin/python     # 必須用 Hermes 的 Python（需要 PyYAML）
+
+# 測試（測試一律使用暫存 vault，不會寫入真實 Obsidian）
+$PY -m unittest discover -s tests -v
+$PY -m unittest discover -s hermes_plugin -p 'test_plugin.py' -v
+
+# 部署外掛（修改 claude_plugin_staged.py 之後）
+cp claude_plugin_staged.py hermes_plugin/__init__.py
+cp hermes_plugin/__init__.py hermes_plugin/plugin.yaml hermes_plugin/test_plugin.py ~/.hermes/plugins/medical-answer-export/
+HERMES_HOME=~/.hermes hermes gateway restart          # Discord 會斷線數秒
+grep "discord connected" ~/.hermes/logs/gateway.log | tail -1   # 確認已重新連線
+
+# 確認外掛載入
+cd ~/.hermes/hermes-agent && HERMES_HOME=~/.hermes venv/bin/python -c "
+from hermes_cli.plugins import PluginManager
+m=PluginManager(); m.discover_and_load(force=True)
+print([(p.manifest.name, p.manifest.version, p.enabled, p.error) for p in m._plugins.values() if 'medical' in p.manifest.name])"
+
+# 追蹤執行結果
+tail -f data/hermes/logs/plugin.log     # claude_exported / codex_exported / *_route_failed / obsidian_failed / mail_failed
+
+# 補寫既有問答到 Obsidian
+$PY -m medmail.cli --data-dir data/hermes obsidian-backfill \
+  --vault "$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents" --skip-job <job_id>
+```
+
+## 9. 使用者已做的決定（不要推翻）
+
+- **郵件主旨保留完整問題**（`"Medical answer: " + question`）。使用者明確拒絕改成通用主旨；隱私由使用者自行確保問題不含病人識別資訊。
+- **只寄問題與回答，絕不含病人識別資訊**（姓名、病歷號、床號等）。
+- 筆記放進**依科別的編號資料夾**，不是單一 QA 資料夾。
+- `#醫學`、`#gpt醫學`、自動判定的醫學問答**都要寫筆記**。
+- `#gpt醫學` 透過 **Codex CLI** 上網（不在 Hermes 本身接搜尋服務，避免影響 Hermes 其他對話）。
+- **ward_pipeline_runtime 只能唯讀借用**科別表，不修改其程式或設定（另一個專案，使用者之前明確要求維持其範圍）。
+- 修改既有專案結構前，先評估影響並取得使用者同意。
+
+## 10. 已知問題與注意事項
+
+1. `submitted` 只代表 Mail.app／Gmail SMTP 已接受，不代表醫院信箱已收到。
+2. 寄信在 Discord 回覆之前；若 Discord 回覆失敗，log 會記為 `*_route_failed`，但信可能已寄出。
+3. Claude 或 Codex 登入過期時，Discord 只會顯示「醫學流程失敗」，需看 `plugin.log` 判斷。Claude 可用 `CLAUDE_LOGIN.command` 重新登入。
+4. 同一則 Discord 訊息失敗後不會自動重試（`claude_claims/` 已建立），需重新發一則訊息。
+5. 未加標記、由關鍵字自動判定的醫學問題，仍由 Hermes 自己的模型回答且**不能上網**、也不寄信。關鍵字可能誤判（例：2026-12-01 一句追問被存檔，job `hermes-d5a51d08…`，仍留在 `pending/`）。
+6. ward_pipeline_runtime 匯出 SOAP 草稿時仍寫入**未編號**的 `Medicine/<Specialty>/`，會和編號資料夾並存（未處理，等使用者決定）。
+7. 使用者已刪除 vault 的 `Medicine/Obstetrics_Gynecology/`（含一則 2026-06 SOAP 草稿）；是否為刻意刪除未確認。
+8. 2026-12-01 22:01 的 `#醫學 心衰竭診斷與藥物選擇` 是在開放上網前產生，沒有參考指引。
+9. 另一套系統 `ai.hermes.email.gateway`（`~/.hermes-email`，醫院信 → Obsidian Daily_Learning）自 2026-11-27 起 Gmail IMAP 認證失敗（`AUTHENTICATIONFAILED`）而暫停；與本專案無程式關聯，需要使用者重新產生 Gmail 應用程式密碼。
+10. 測試必須用 Hermes venv 的 Python；系統 `python3` 是 3.9，`python3.11` 沒有 PyYAML（obsidian 科別測試會退回 Unmapped）。
+
+## 11. 歷史文件（僅供參考，已過時）
+
+`SIMPLE_PLAN.md`、`RESEARCH_TASK.md`、`DEVELOPMENT_TASK.md`、`CODEX_IMPLEMENTATION_REPORT.md`、`CODEX_RESULT.txt`、`CODEX_RUN_RESULT.txt`：早期 Codex 規劃與實作紀錄。
+`medical_plugin_before_claude_route.py`：加入 Claude 路徑前的外掛舊版。以本文件與 `README.md` 為準。
+
+## 12. Git 提交慣例
+
+- 修改外掛後，`claude_plugin_staged.py`、`hermes_plugin/__init__.py`、`~/.hermes/plugins/medical-answer-export/__init__.py` 三者必須一致。
+- 版本號在 `hermes_plugin/plugin.yaml`，功能變更時遞增。
+- `data/`、`local_config.json` 不可提交。commit 前檢查不含 API key、密碼、病人資料。
+- 修改功能後同步更新本文件、`TODO.md`、`README.md`。
