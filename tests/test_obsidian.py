@@ -97,7 +97,9 @@ class ObsidianTests(unittest.TestCase):
             "nephrology": {"obsidian_folder": "Medicine/Nephrology", "strong_keywords": ["aki"]},
         }})
         for q in ("酸鹼不平衡判讀", "代謝性酸中毒鑑別診斷", "呼吸性鹼中毒", "陰離子間隙怎麼算",
-                  "metabolic acidosis workup", "Acid-base interpretation", "anion gap", "乳酸中毒處置"):
+                  "metabolic acidosis workup", "Acid-base interpretation", "anion gap", "乳酸中毒處置",
+                  "ABG 判讀", "abg怎麼看", "VBG 可以取代 ABG 嗎", "serial ABGs", "動脈血氣體分析", "血液氣體判讀",
+                  "血氣分析步驟", "arterial blood gas interpretation"):
             c = obsidian.classify(q, "", specs)
             self.assertEqual((c.folder, c.rule), ("Medicine/Nephrology", "acid-base→nephrology"), q)
         for q in ("糖尿病酮酸中毒處置", "DKA 輸液", "diabetic ketoacidosis"):
@@ -105,6 +107,8 @@ class ObsidianTests(unittest.TestCase):
             self.assertEqual(c.specialty, "endocrinology", q)
             self.assertEqual(c.rule, "", q)
         self.assertEqual(obsidian.classify("DKA 合併高血鉀", "", specs).rule, "electrolyte→nephrology")
+        for q in ("血氣胸處置", "Rabgap", "abgx"):
+            self.assertNotEqual(obsidian.classify(q, "", specs).rule, "acid-base→nephrology", q)
 
     def test_rule_survives_folder_resolution_and_is_recorded(self):
         with tempfile.TemporaryDirectory() as d:

@@ -65,6 +65,7 @@
 - [x] 2026-12-01 `7a81f81`：問答依科別寫入 Obsidian 筆記；補寫既有 6 則問答。
 - [x] 2026-12-01 `a0e214f`：改為寫入使用者的編號科別資料夾；新增 6-Infectious_Disease、7-Endocrinology、9-Neurology。
 - [x] 2026-12-01 `30cc2f8`：`#醫學`（Claude）與 `#gpt醫學`（Codex CLI）都可上網查證最新指引並附參考指引；外掛 v0.4.0。
+- [x] 2026-12-01（v0.6.3）：ABG／VBG／血液氣體判讀也歸 Nephrology（DKA 例外）。
 - [x] 2026-12-01（v0.6.2）：酸鹼不平衡也歸 Nephrology（DKA 例外）；既有筆記無需搬移。
 - [x] 2026-12-01（v0.6.1）：電解質問題一律歸 Nephrology；既有低血鈉筆記由 7-Endocrinology 移至 4-Nephrology。
 - [x] 2026-12-01（v0.6.0）：新增短標籤 `#c`（Claude）／`#g`（Codex），接受全形 `＃`，舊標籤仍可用。

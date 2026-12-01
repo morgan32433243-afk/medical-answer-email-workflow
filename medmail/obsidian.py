@@ -62,11 +62,13 @@ _ELECTROLYTE_RE = re.compile(
     r"(?<![a-z])electrolytes?(?![a-z])",
     re.I,
 )
-# User decision 2026-12-01: acid-base disorders also go to Nephrology, except diabetic
+# User decision 2026-12-01: acid-base disorders and blood gas (ABG/VBG) interpretation also go
+# to Nephrology, except diabetic
 # ketoacidosis (DKA), which stays with keyword scoring (normally Endocrinology).
 _ACID_BASE_RE = re.compile(
-    r"酸鹼|酸中毒|鹼中毒|陰離子間隙|"
-    r"(?<![a-z])(?:acid[- ]?base|acidosis|alkalosis|acidemia|alkalemia|anion[- ]gap|delta[- ](?:gap|ratio))(?![a-z])",
+    r"酸鹼|酸中毒|鹼中毒|陰離子間隙|血液?氣體|動脈血氣|靜脈血氣|血氣分析|"  # not bare 血氣 (血氣胸)
+    r"(?<![a-z])(?:acid[- ]?base|acidosis|alkalosis|acidemia|alkalemia|anion[- ]gap|delta[- ](?:gap|ratio)|"
+    r"abgs?|vbgs?|(?:arterial |venous )?blood gas(?:es)?)(?![a-z])",
     re.I,
 )
 _KETOACIDOSIS_RE = re.compile(r"酮酸|ketoacidosis|(?<![a-z])dka(?![a-z])", re.I)
