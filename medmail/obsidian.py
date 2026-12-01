@@ -11,7 +11,7 @@ import json
 import os
 import re
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -51,6 +51,18 @@ class Classification:
     specialty: str
     folder: str
     score: int
+    rule: str = ""  # name of a fixed routing rule that decided the specialty, if any
+
+
+# Fixed routing rules, checked against the QUESTION only, before keyword scoring.
+# User decision 2026-12-01: every electrolyte question goes to Nephrology.
+_ELECTROLYTE_RE = re.compile(
+    r"電解質|(?:低|高)血?(?:鈉|鉀|鈣|鎂|磷)|血(?:鈉|鉀|鈣|鎂|磷)|"
+    r"(?<![a-z])(?:hypo|hyper)(?:natremia|kalemia|calcemia|magnesemia|phosphatemia)(?![a-z])|"
+    r"(?<![a-z])electrolytes?(?![a-z])",
+    re.I,
+)
+_RULES = (("electrolyte→nephrology", _ELECTROLYTE_RE, "nephrology", "Medicine/Nephrology"),)
 
 
 def vault_dir() -> Path | None:
@@ -111,6 +123,11 @@ def _contains(text: str, term: str) -> bool:
 
 
 def classify(question: str, answer: str, specialties: Iterable[Specialty]) -> Classification:
+    for name, pattern, specialty_id, default_folder in _RULES:
+        if pattern.search(question or ""):
+            specs = {spec.id: spec for spec in specialties}
+            folder = specs[specialty_id].folder if specialty_id in specs else default_folder
+            return Classification(specialty_id, folder, 0, rule=name)
     q = (question or "").casefold()
     a = (answer or "")[:_ANSWER_SCAN_CHARS].casefold()
     scores: list[tuple[int, Specialty]] = []
@@ -145,8 +162,8 @@ def resolve_folder(vault: Path, classification: Classification) -> Classificatio
     except OSError:
         matches = []
     if matches:
-        return Classification(classification.specialty, f"{parent}/{matches[0]}", classification.score)
-    return Classification(classification.specialty, UNMAPPED_FOLDER, classification.score)
+        return replace(classification, folder=f"{parent}/{matches[0]}")
+    return replace(classification, folder=UNMAPPED_FOLDER)
 
 
 def topic_from_question(question: str, limit: int = 40) -> str:
@@ -183,10 +200,13 @@ def render_note(*, question: str, answer: str, job_id: str, created_at: str, mod
         "specialty": classification.specialty,
         "obsidian_folder": classification.folder,
         "classification_score": classification.score,
+        "classification_rule": classification.rule or None,
         "needs_human_review": True,
     }
     lines = ["---"]
     for key, value in front.items():
+        if value is None:
+            continue
         lines.append(f"{key}: {json.dumps(value, ensure_ascii=False)}")
     lines.append("tags:")
     lines.extend(f"  - {json.dumps(tag, ensure_ascii=False)}" for tag in tags)

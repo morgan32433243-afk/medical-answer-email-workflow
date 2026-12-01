@@ -43,7 +43,7 @@ class ObsidianTests(unittest.TestCase):
         self.assertEqual(obsidian.classify("ILD workup", "", SPECS).specialty, "pulmonology")
         self.assertEqual(obsidian.classify("類固醇換算", "", SPECS).folder, obsidian.UNMAPPED_FOLDER)
         self.assertEqual(obsidian.classify("ILD 與 AKI", "", SPECS).specialty, "unmapped")  # tie
-        self.assertEqual(obsidian.classify("hyperkalemia", "", ()).specialty, "unmapped")
+        self.assertEqual(obsidian.classify("interstitial lung disease", "", ()).specialty, "unmapped")
         self.assertEqual(obsidian.classify("kidney", "", SPECS).specialty, "unmapped")  # 'aki' not a word match
 
     def test_note_path_frontmatter_and_idempotent_replay(self):
@@ -77,6 +77,28 @@ class ObsidianTests(unittest.TestCase):
             self.assertEqual(path.parent.relative_to(vault).as_posix(), "Medicine/Unmapped_Clinical_Domain/2026/12")
             self.assertIn('specialty: "pulmonology"', path.read_text(encoding="utf-8"))
             self.assertFalse((vault / "Medicine" / "Pulmonology" / "2026").exists())
+
+    def test_electrolyte_questions_always_route_to_nephrology(self):
+        endo = obsidian.specialties_from_mapping({"specialties": {
+            "endocrinology": {"obsidian_folder": "Medicine/Endocrinology", "strong_keywords": ["siadh", "低血鈉"]},
+            "nephrology": {"obsidian_folder": "Medicine/Nephrology", "strong_keywords": ["aki"]},
+        }})
+        for q in ("低血鈉鑑別診斷以及處理流程", "高血鉀處置", "低鉀怎麼補", "高鈣血症", "血磷偏高", "電解質異常",
+                  "hyponatremia workup", "Hypercalcemia", "electrolyte replacement"):
+            c = obsidian.classify(q, "SIADH 腎上腺 甲狀腺 " * 50, endo)
+            self.assertEqual((c.specialty, c.folder, c.rule), ("nephrology", "Medicine/Nephrology", "electrolyte→nephrology"), q)
+        for q in ("鈣離子通道阻斷劑的選擇", "低血糖處置", "SIADH 診斷"):
+            self.assertNotEqual(obsidian.classify(q, "", endo).rule, "electrolyte→nephrology", q)
+        self.assertEqual(obsidian.classify("低血鈉", "", ()).folder, "Medicine/Nephrology")  # no taxonomy
+
+    def test_rule_survives_folder_resolution_and_is_recorded(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = _write(_vault(d), question="#c 低血鈉處置", job_id="claude-na000001")
+            self.assertEqual(path.parent.relative_to(d).as_posix(), "Medicine/4-Nephrology/2026/12")
+            text = path.read_text(encoding="utf-8")
+            self.assertIn('classification_rule: "electrolyte→nephrology"', text)
+            other = _write(_vault(Path(d, "v2")), job_id="claude-x0000001")
+            self.assertNotIn("classification_rule", other.read_text(encoding="utf-8"))
 
     def test_disabled_without_vault_and_missing_vault_raises(self):
         with patch.dict(os.environ, {"MEDMAIL_OBSIDIAN_VAULT": "off", "OBSIDIAN_VAULT_PATH": "/x"}):
