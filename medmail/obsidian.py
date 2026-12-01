@@ -1,6 +1,6 @@
 """Write medical Q&A answers into the Obsidian vault, routed by clinical specialty.
 
-Notes follow the ward_pipeline_runtime layout ``Medicine/<Specialty>/YYYY/MM/`` but use a
+Notes go to the user's numbered specialty folders ``Medicine/<N>-<Specialty>/YYYY/MM/`` but use a
 distinct filename (``YYYY-MM-DD_QA_<topic>.md``) and ``note_type: "medical_qa"`` so they never
 collide with ward SOAP drafts. The specialty taxonomy is read-only and borrowed from
 ward_pipeline_runtime; when it is unavailable every note goes to the Unmapped folder.
@@ -130,6 +130,23 @@ def classify(question: str, answer: str, specialties: Iterable[Specialty]) -> Cl
     return Classification(top.id, top.folder, top_score)
 
 
+def resolve_folder(vault: Path, classification: Classification) -> Classification:
+    """Map a taxonomy folder (``Medicine/Cardiology``) to the user's numbered vault folder
+    (``Medicine/1-Cardiology``). The vault is the source of truth: a specialty without a
+    numbered folder goes to Unmapped, so adding ``N-Name`` in Obsidian enables it."""
+    if classification.folder == UNMAPPED_FOLDER:
+        return classification
+    parent, _, name = classification.folder.rpartition("/")
+    pattern = re.compile(r"^\d+-" + re.escape(name) + r"$", re.I)
+    try:
+        matches = sorted(d.name for d in (vault / parent).iterdir() if d.is_dir() and pattern.match(d.name))
+    except OSError:
+        matches = []
+    if matches:
+        return Classification(classification.specialty, f"{parent}/{matches[0]}", classification.score)
+    return Classification(classification.specialty, UNMAPPED_FOLDER, classification.score)
+
+
 def topic_from_question(question: str, limit: int = 40) -> str:
     text = _MARKER_RE.sub(" ", question or "")
     text = _UNSAFE_RE.sub(" ", text)
@@ -210,7 +227,7 @@ def write_note(*, question: str, answer: str, job_id: str, created_at: str, mode
     if not vault.is_dir():
         raise FileNotFoundError("Obsidian vault missing")
     specs = load_specialties() if specialties is None else tuple(specialties)
-    classification = classify(question, answer, specs)
+    classification = resolve_folder(vault, classify(question, answer, specs))
     local = _local_date(created_at)
     folder = vault / classification.folder / local.strftime("%Y") / local.strftime("%m")
     folder.mkdir(parents=True, exist_ok=True)

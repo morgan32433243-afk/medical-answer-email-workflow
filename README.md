@@ -67,10 +67,11 @@ User-local plugin 位於 `~/.hermes/plugins/medical-answer-export/`。它只處�
 每個被存檔的醫學問答（`#醫學` 的 Claude 路徑、`#gpt醫學`、Hermes 依關鍵字自動判定的醫學問題）都會另外寫一則筆記到 Obsidian vault：
 
 ```
-Medicine/<科別>/YYYY/MM/YYYY-MM-DD_QA_<問題摘要>.md
+Medicine/<編號>-<科別>/YYYY/MM/YYYY-MM-DD_QA_<問題摘要>.md
 ```
 
 - 科別以 `ward_pipeline_runtime/taxonomy/clinical_specialty_map.yml` 的 12 科關鍵字判定（**唯讀**，不 import ward_pipeline 程式）；問題文字權重高於回答。分數不足或平手時放入 `Medicine/Unmapped_Clinical_Domain/`。
+- **vault 資料夾為準**：科別只寫入 vault 中已存在的編號資料夾（如 `1-Cardiology`、`6-Infectious_Disease`），比對名稱為科別表 `obsidian_folder` 的最後一段。沒有編號資料夾的科別（目前 Critical_Care、General_Internal_Medicine、Obstetrics_Gynecology）放入 Unmapped，但 frontmatter 仍記錄判定科別。要啟用新科別，只要在 Obsidian 建立 `N-<名稱>` 資料夾。
 - 檔名與 `note_type: "medical_qa"` 與 ward SOAP 草稿（`ward_soap_draft`）區隔，不會撞名。frontmatter 含 `question`、`date`、`model`、`route`（claude/hermes）、`mail_trigger`（explicit/auto-detected）、`specialty`、`tags`。
 - 日期以 Asia/Taipei 計；同一 job 重播會找到既有筆記，不重複建立；同名不同 job 會加 job ID 後綴。
 - vault 路徑：`MEDMAIL_OBSIDIAN_VAULT`，未設定時用 Hermes `.env` 的 `OBSIDIAN_VAULT_PATH`；設為 `off` 可停用。科別表可用 `MEDMAIL_TAXONOMY_FILE` 覆寫。

@@ -19,6 +19,13 @@ TAXONOMY = {"specialties": {
 SPECS = obsidian.specialties_from_mapping(TAXONOMY)
 
 
+def _vault(d):
+    vault = Path(d)
+    for name in ("2-Pulmonology", "4-Nephrology"):
+        (vault / "Medicine" / name).mkdir(parents=True)
+    return vault
+
+
 def _write(vault, **kw):
     args = dict(question="#醫學 間質性肺病診斷以及治療", answer="# ILD\n內容", job_id="claude-abc12345",
                 created_at="2026-12-01T11:30:46+00:00", model="m", route="claude",
@@ -41,14 +48,15 @@ class ObsidianTests(unittest.TestCase):
 
     def test_note_path_frontmatter_and_idempotent_replay(self):
         with tempfile.TemporaryDirectory() as d:
-            vault = Path(d)
+            vault = _vault(d)
             path = _write(vault)
             self.assertEqual(path.relative_to(vault).as_posix(),
-                             "Medicine/Pulmonology/2026/12/2026-12-01_QA_間質性肺病診斷以及治療.md")
+                             "Medicine/2-Pulmonology/2026/12/2026-12-01_QA_間質性肺病診斷以及治療.md")
             text = path.read_text(encoding="utf-8")
             self.assertIn('note_type: "medical_qa"', text)
             self.assertIn('question: "間質性肺病診斷以及治療"', text)
             self.assertIn('specialty: "pulmonology"', text)
+            self.assertIn('obsidian_folder: "Medicine/2-Pulmonology"', text)
             self.assertIn("# ILD", text)
             self.assertEqual(_write(vault), path)  # replay returns the same note
             other = _write(vault, job_id="claude-zzzz9999")
@@ -57,9 +65,18 @@ class ObsidianTests(unittest.TestCase):
 
     def test_local_date_uses_taipei_and_topic_is_filesystem_safe(self):
         with tempfile.TemporaryDirectory() as d:
-            path = _write(Path(d), question="a/b:c? 高血鉀 #醫學", created_at="2026-12-31T17:00:00+00:00")
-            self.assertEqual(path.parent.relative_to(d).as_posix(), "Medicine/Nephrology/2027/01")
+            path = _write(_vault(d), question="a/b:c? 高血鉀 #醫學", created_at="2026-12-31T17:00:00+00:00")
+            self.assertEqual(path.parent.relative_to(d).as_posix(), "Medicine/4-Nephrology/2027/01")
             self.assertEqual(path.name, "2027-01-01_QA_a-b-c-高血鉀.md")
+
+    def test_specialty_without_numbered_folder_goes_to_unmapped(self):
+        with tempfile.TemporaryDirectory() as d:
+            vault = Path(d)
+            (vault / "Medicine" / "Pulmonology").mkdir(parents=True)  # unnumbered is not a match
+            path = _write(vault)
+            self.assertEqual(path.parent.relative_to(vault).as_posix(), "Medicine/Unmapped_Clinical_Domain/2026/12")
+            self.assertIn('specialty: "pulmonology"', path.read_text(encoding="utf-8"))
+            self.assertFalse((vault / "Medicine" / "Pulmonology" / "2026").exists())
 
     def test_disabled_without_vault_and_missing_vault_raises(self):
         with patch.dict(os.environ, {"MEDMAIL_OBSIDIAN_VAULT": "off", "OBSIDIAN_VAULT_PATH": "/x"}):
@@ -69,8 +86,7 @@ class ObsidianTests(unittest.TestCase):
 
     def test_backfill_skips_test_jobs(self):
         with tempfile.TemporaryDirectory() as d:
-            data, vault = Path(d, "data"), Path(d, "vault")
-            vault.mkdir()
+            data, vault = Path(d, "data"), _vault(Path(d, "vault"))
             store = JobStore(data)
             for job_id, model in (("hermes-1", "gpt"), ("hermes-2", "system-test"), ("hermes-3", "gpt")):
                 store.create(AnswerJob(question="高血鉀", answer_markdown="ans", model=model,
