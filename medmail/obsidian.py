@@ -62,7 +62,19 @@ _ELECTROLYTE_RE = re.compile(
     r"(?<![a-z])electrolytes?(?![a-z])",
     re.I,
 )
-_RULES = (("electrolyte→nephrology", _ELECTROLYTE_RE, "nephrology", "Medicine/Nephrology"),)
+# User decision 2026-12-01: acid-base disorders also go to Nephrology, except diabetic
+# ketoacidosis (DKA), which stays with keyword scoring (normally Endocrinology).
+_ACID_BASE_RE = re.compile(
+    r"酸鹼|酸中毒|鹼中毒|陰離子間隙|"
+    r"(?<![a-z])(?:acid[- ]?base|acidosis|alkalosis|acidemia|alkalemia|anion[- ]gap|delta[- ](?:gap|ratio))(?![a-z])",
+    re.I,
+)
+_KETOACIDOSIS_RE = re.compile(r"酮酸|ketoacidosis|(?<![a-z])dka(?![a-z])", re.I)
+# (name, pattern, exclude pattern or None, specialty id, default folder)
+_RULES = (
+    ("electrolyte→nephrology", _ELECTROLYTE_RE, None, "nephrology", "Medicine/Nephrology"),
+    ("acid-base→nephrology", _ACID_BASE_RE, _KETOACIDOSIS_RE, "nephrology", "Medicine/Nephrology"),
+)
 
 
 def vault_dir() -> Path | None:
@@ -123,8 +135,8 @@ def _contains(text: str, term: str) -> bool:
 
 
 def classify(question: str, answer: str, specialties: Iterable[Specialty]) -> Classification:
-    for name, pattern, specialty_id, default_folder in _RULES:
-        if pattern.search(question or ""):
+    for name, pattern, exclude, specialty_id, default_folder in _RULES:
+        if pattern.search(question or "") and not (exclude and exclude.search(question or "")):
             specs = {spec.id: spec for spec in specialties}
             folder = specs[specialty_id].folder if specialty_id in specs else default_folder
             return Classification(specialty_id, folder, 0, rule=name)

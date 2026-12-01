@@ -84,7 +84,7 @@ Medicine/<編號>-<科別>/YYYY/MM/YYYY-MM-DD_QA_<問題摘要>.md
 ```
 
 - 科別以 `ward_pipeline_runtime/taxonomy/clinical_specialty_map.yml` 的 12 科關鍵字判定（**唯讀**，不 import ward_pipeline 程式）；問題文字權重高於回答。分數不足或平手時放入 `Medicine/Unmapped_Clinical_Domain/`。
-- 固定規則：問題含電解質相關詞時一律歸腎臟科（`classification_rule: "electrolyte→nephrology"`），優先於關鍵字比對。
+- 固定規則：問題含電解質相關詞時一律歸腎臟科（`classification_rule: "electrolyte→nephrology"`），優先於關鍵字比對。酸鹼不平衡（酸中毒、鹼中毒、anion gap 等）同樣歸腎臟科（`acid-base→nephrology`），但糖尿病酮酸中毒（DKA）除外。
 - **vault 資料夾為準**：科別只寫入 vault 中已存在的編號資料夾（如 `1-Cardiology`、`6-Infectious_Disease`），比對名稱為科別表 `obsidian_folder` 的最後一段。沒有編號資料夾的科別（目前 Critical_Care、General_Internal_Medicine、Obstetrics_Gynecology）放入 Unmapped，但 frontmatter 仍記錄判定科別。要啟用新科別，只要在 Obsidian 建立 `N-<名稱>` 資料夾。
 - 檔名與 `note_type: "medical_qa"` 與 ward SOAP 草稿（`ward_soap_draft`）區隔，不會撞名。frontmatter 含 `question`、`date`、`model`、`route`（claude/hermes）、`mail_trigger`（explicit/auto-detected）、`specialty`、`tags`。
 - 日期以 Asia/Taipei 計；同一 job 重播會找到既有筆記，不重複建立；同名不同 job 會加 job ID 後綴。

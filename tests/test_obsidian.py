@@ -91,6 +91,21 @@ class ObsidianTests(unittest.TestCase):
             self.assertNotEqual(obsidian.classify(q, "", endo).rule, "electrolyte→nephrology", q)
         self.assertEqual(obsidian.classify("低血鈉", "", ()).folder, "Medicine/Nephrology")  # no taxonomy
 
+    def test_acid_base_questions_route_to_nephrology_except_dka(self):
+        specs = obsidian.specialties_from_mapping({"specialties": {
+            "endocrinology": {"obsidian_folder": "Medicine/Endocrinology", "strong_keywords": ["dka", "酮酸中毒", "ketoacidosis"]},
+            "nephrology": {"obsidian_folder": "Medicine/Nephrology", "strong_keywords": ["aki"]},
+        }})
+        for q in ("酸鹼不平衡判讀", "代謝性酸中毒鑑別診斷", "呼吸性鹼中毒", "陰離子間隙怎麼算",
+                  "metabolic acidosis workup", "Acid-base interpretation", "anion gap", "乳酸中毒處置"):
+            c = obsidian.classify(q, "", specs)
+            self.assertEqual((c.folder, c.rule), ("Medicine/Nephrology", "acid-base→nephrology"), q)
+        for q in ("糖尿病酮酸中毒處置", "DKA 輸液", "diabetic ketoacidosis"):
+            c = obsidian.classify(q, "", specs)
+            self.assertEqual(c.specialty, "endocrinology", q)
+            self.assertEqual(c.rule, "", q)
+        self.assertEqual(obsidian.classify("DKA 合併高血鉀", "", specs).rule, "electrolyte→nephrology")
+
     def test_rule_survives_folder_resolution_and_is_recorded(self):
         with tempfile.TemporaryDirectory() as d:
             path = _write(_vault(d), question="#c 低血鈉處置", job_id="claude-na000001")
