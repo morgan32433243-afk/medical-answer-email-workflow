@@ -110,6 +110,22 @@ class ObsidianTests(unittest.TestCase):
         for q in ("血氣胸處置", "Rabgap", "abgx"):
             self.assertNotEqual(obsidian.classify(q, "", specs).rule, "acid-base→nephrology", q)
 
+    def test_antibiotic_questions_route_to_infectious_disease(self):
+        specs = obsidian.specialties_from_mapping({"specialties": {
+            "pulmonology": {"obsidian_folder": "Medicine/Pulmonology", "strong_keywords": ["肺炎", "pneumonia"]},
+            "infectious_disease": {"obsidian_folder": "Medicine/Infectious_Disease", "strong_keywords": ["sepsis"]},
+        }})
+        for q in ("社區型肺炎經驗性抗生素選擇", "抗菌藥物怎麼選", "pneumonia antibiotic choice",
+                  "Vancomycin 劑量", "Piperacillin-tazobactam 的使用時機", "meropenem vs cefepime",
+                  "levofloxacin 副作用", "TMP-SMX 預防", "azithromycin 與 QT", "cephalexin 劑量",
+                  "cephalosporin 過敏"):
+            c = obsidian.classify(q, "", specs)
+            self.assertEqual((c.folder, c.rule), ("Medicine/Infectious_Disease", "antibiotic→infectious_disease"), q)
+        for q in ("社區型肺炎診斷", "抗凝血劑選擇", "抗病毒藥物", "cephalgia 頭痛", "cephalic vein 置管"):
+            self.assertNotEqual(obsidian.classify(q, "", specs).rule, "antibiotic→infectious_disease", q)
+        # earlier rules win when both apply
+        self.assertEqual(obsidian.classify("高血鉀與 TMP-SMX", "", specs).rule, "electrolyte→nephrology")
+
     def test_rule_survives_folder_resolution_and_is_recorded(self):
         with tempfile.TemporaryDirectory() as d:
             path = _write(_vault(d), question="#c 低血鈉處置", job_id="claude-na000001")

@@ -72,10 +72,21 @@ _ACID_BASE_RE = re.compile(
     re.I,
 )
 _KETOACIDOSIS_RE = re.compile(r"酮酸|ketoacidosis|(?<![a-z])dka(?![a-z])", re.I)
+# User decision 2026-12-01: antibiotic selection questions go to Infectious Disease.
+_ANTIBIOTIC_RE = re.compile(
+    r"抗生素|抗菌藥|"
+    r"(?<![a-z])(?:antibiotics?|antimicrobials?|carbapenems?|cephalosporins?|aminoglycosides?|"
+    r"fluoroquinolones?|penicillins?|vancomycin|linezolid|daptomycin|colistin|tigecycline|"
+    r"[a-z]*cillin|cef[a-z]+|cephalexin|cephalothin|cephazolin|[a-z]*penem|[a-z]*floxacin|[a-z]*micin|"
+    r"(?:azithro|clarithro|erythro|clinda|genta|tobra|strepto)mycin|amikacin|"
+    r"tmp[- /]?smx|bactrim|metronidazole|doxycycline|minocycline)(?![a-z])",
+    re.I,
+)
 # (name, pattern, exclude pattern or None, specialty id, default folder)
 _RULES = (
     ("electrolyte→nephrology", _ELECTROLYTE_RE, None, "nephrology", "Medicine/Nephrology"),
     ("acid-base→nephrology", _ACID_BASE_RE, _KETOACIDOSIS_RE, "nephrology", "Medicine/Nephrology"),
+    ("antibiotic→infectious_disease", _ANTIBIOTIC_RE, None, "infectious_disease", "Medicine/Infectious_Disease"),
 )
 
 

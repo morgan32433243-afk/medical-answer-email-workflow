@@ -16,7 +16,7 @@ Hermes 外掛把問題交給 **Claude Code** 或 **Codex CLI**（兩者都會上
 
 | 項目 | 狀態 |
 |---|---|
-| Hermes 外掛 `medical-answer-export` | v0.6.3，已部署並載入，hooks：`pre_gateway_dispatch`、`pre_llm_call`、`transform_llm_output` |
+| Hermes 外掛 `medical-answer-export` | v0.6.4，已部署並載入，hooks：`pre_gateway_dispatch`、`pre_llm_call`、`transform_llm_output` |
 | `#醫學` → Claude Code（Sonnet，WebSearch/WebFetch） | ✅ 2026-12-01 22:28 實測成功（肝功能異常鑑別診斷，約 4 分 50 秒） |
 | `#gpt醫學` → Codex CLI（gpt-5.6-sol，原生 web_search） | ✅ 2026-12-01 22:28 實測成功（急性膽道炎，約 2 分 20 秒） |
 | 回答附「## 參考指引」（名稱、年份、網址、查證日期） | ✅ 兩條路徑皆有 |
@@ -24,7 +24,7 @@ Hermes 外掛把問題交給 **Claude Code** 或 **Codex CLI**（兩者都會上
 | 寄信到醫院信箱 | ✅ Mail.app「寄件備份」有信；**醫院端實際收件尚待使用者確認** |
 | 未加標記、自動判定的醫學問題 → Codex（可上網，不寄信） | ✅ 2026-12-01 起（v0.5.0） |
 | 短標籤 `#c`（Claude）／`#g`（Codex），含寄信 | ✅ 2026-12-01 起（v0.6.0） |
-| 測試 | workflow 32/32、plugin 14/14 通過 |
+| 測試 | workflow 33/33、plugin 14/14 通過 |
 | GitHub 備份 | `git@github.com:morgan32433243-afk/medical-answer-email-workflow.git`（private），`main` 已同步 |
 
 ## 3. 資料流
@@ -97,6 +97,8 @@ Discord 訊息
   比對規則：`^\d+-<科別表 obsidian_folder 最後一段>$`。沒有編號資料夾的科別（Critical_Care、General_Internal_Medicine、Obstetrics_Gynecology）放 Unmapped，但 frontmatter 保留判定科別。要啟用新科別，在 Obsidian 建 `N-<名稱>` 資料夾即可，不必改程式。
 - **固定規則（優先於關鍵字）**：問題含電解質相關詞（電解質、低／高（血）鈉鉀鈣鎂磷、血鈉…、hypo/hyper-natremia/kalemia/calcemia/magnesemia/phosphatemia、electrolyte）→ 一律歸 **Nephrology**，frontmatter 記 `classification_rule: "electrolyte→nephrology"`（2026-12-01 使用者決定；只看問題、不看回答）。
 - **酸鹼不平衡也歸 Nephrology**（2026-12-01）：問題含 酸鹼、酸中毒、鹼中毒、陰離子間隙、acid-base、acidosis、alkalosis、acidemia、alkalemia、anion gap、delta gap/ratio → `classification_rule: "acid-base→nephrology"`；**例外：糖尿病酮酸中毒（酮酸／ketoacidosis／DKA）不套用**，照關鍵字判定（通常為 Endocrinology）。乳酸中毒會歸 Nephrology。**血液氣體判讀也套用**（2026-12-01）：ABG(s)、VBG(s)、arterial/venous blood gas、動脈／靜脈血氣、血液氣體、血氣分析（刻意不比對單獨的「血氣」，避免「血氣胸」誤判）。
+- **抗生素選擇一律歸 Infectious_Disease**（2026-12-01）：問題含 抗生素、抗菌藥、antibiotic、antimicrobial、抗生素類別（carbapenem、cephalosporin、aminoglycoside、fluoroquinolone、penicillin）或常見抗生素藥名（-cillin、cef-、-penem、-floxacin、-micin、vancomycin、linezolid、azithromycin、TMP-SMX、metronidazole、doxycycline 等）→ `classification_rule: "antibiotic→infectious_disease"`。不含抗病毒、抗黴菌藥。
+- 規則依序檢查，**先符合者優先**：電解質 → 酸鹼／血液氣體 → 抗生素。例：「高血鉀與 TMP-SMX」歸 Nephrology。
 - 規則定義在 `medmail/obsidian.py` 的 `_RULES`（每條：名稱、比對式、排除式、科別）。
 - 科別判定：關鍵字比對（問題權重高於回答前 4000 字），分數 < 3 或平手 → Unmapped。
 - frontmatter：`note_type: "medical_qa"`、`job_id`、`question`、`date`、`created_at`、`model`、`route`（claude/codex/hermes）、`mail_trigger`（explicit/auto-detected）、`specialty`、`obsidian_folder`、`classification_score`、`needs_human_review`、`tags`。
@@ -140,6 +142,7 @@ $PY -m medmail.cli --data-dir data/hermes obsidian-backfill \
 - **只寄問題與回答，絕不含病人識別資訊**（姓名、病歷號、床號等）。
 - 筆記放進**依科別的編號資料夾**，不是單一 QA 資料夾。
 - **電解質與酸鹼不平衡問題一律歸腎臟科**（2026-12-01；DKA 例外）。
+- **抗生素選擇一律歸感染科**（2026-12-01）。
 - `#醫學`、`#gpt醫學`、自動判定的醫學問答**都要寫筆記**。
 - 標籤：**`#c` = Claude、`#g` = Codex**（2026-12-01 使用者選定，取代需切換鍵盤的長標籤；舊標籤保留相容）。
 - `#gpt醫學` 透過 **Codex CLI** 上網（不在 Hermes 本身接搜尋服務，避免影響 Hermes 其他對話）。
