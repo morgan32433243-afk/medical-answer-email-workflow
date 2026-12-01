@@ -1,0 +1,77 @@
+# Discord 醫學問答 → HTML 報告 → Mail hand-off（本機 MVP）
+
+本專案以 Python 3.11 **標準函式庫**實作，沒有第三方依賴、沒有 venv 必要性。它不提供診斷或個別病人建議；輸入前請依機構規範處理 PHI。
+
+## 手機端 UX
+
+使用者只在既有 Discord thread 問一次。未來 Hermes 完成回答後，可呼叫本專案一次：完整 Markdown 會保存，Discord 則取得適合手機閱讀的段落分段。Markdown 表格會以「完整表格在 HTML 附件」提示取代，HTML 報告仍有真實表格。這個 MVP 不建立第二個 bot、不會產生圖片；附件 metadata/嵌入欄位已預留給後續流程。
+
+## 快速開始（完全離線）
+
+```sh
+python3.11 -m medmail.cli --data-dir /tmp/medical-demo ingest examples/synthetic_medical_answer.json
+python3.11 -m medmail.cli --data-dir /tmp/medical-demo inspect JOB_ID
+python3.11 -m medmail.cli --data-dir /tmp/medical-demo send JOB_ID
+```
+
+`ingest` 會產生 `pending/JOB_ID/answer.md`、`report.html`、`metadata.json`，並列印 Discord 分段。`send` 預設永遠是 dry-run：它不會建立 Mail adapter、呼叫 `osascript` 或寄信。需要實際 hand-off 才明確加上 `--send`：
+
+```sh
+python3.11 -m medmail.cli --data-dir data send JOB_ID --send --config local_config.json
+```
+
+`local_config.json`（已被 `.gitignore` 排除）只含非秘密設定：
+
+```json
+{"recipient":"test@example.org", "sender":"configured-mail-account@example.org"}
+```
+
+也可用 `MEDMAIL_RECIPIENT` 和 `MEDMAIL_SENDER` 環境變數。密碼、token、API key 一律不可存入本專案或設定檔。成功的定義僅是 macOS Mail 接受並送出工作，**不代表最終遞送**。Mail 自動化可能需使用者在 macOS 隱私權/Automation 設定允許終端機控制 Mail。
+
+狀態資料夾為 `data/pending`、`data/sent`、`data/failed`、`data/logs`。檔案以同一檔案系統內的暫存檔加 `os.replace` 原子寫入。若 Mail 失敗，原 Markdown/HTML/metadata 會連同 `error.txt` 留在 `failed`。僅能用指定 ID 人工重試：
+
+```sh
+python3.11 -m medmail.cli --data-dir data retry-failed JOB_ID
+```
+
+沒有背景無限重送。
+
+## Hermes／Discord integration（已部署）
+
+User-local plugin 位於 `~/.hermes/plugins/medical-answer-export/`。它只處理 Discord，使用 `pre_llm_call` 注入醫學回答格式，再於 `transform_llm_output` 保存 Markdown／HTML 並把 HTML 以 `MEDIA:` 附回原 thread。任何匯出或 Mail 錯誤都採 fail-open，不取代原本回答。
+
+使用方式：
+
+- thread：`#醫學 你的問題`
+- `#general`：`@Hermes #醫學 你的問題`
+- `#醫學`、`#medical`、`/medmail`、`[medmail]` 是明確標記；只有這些標記可啟動自動寄信。
+- 僅由臨床關鍵詞判定的醫學問題會套用格式、保存 artifact、附回 HTML，但**不寄信**。
+- 非 Discord、非醫學問題及 Hermes／workflow／寄信設定討論不處理。
+
+自動寄信由 gateway 環境變數 `MEDMAIL_AUTO_SEND=1` 啟用，`MEDMAIL_CONFIG` 指向本機、未納入 Git 的 `local_config.json`。這兩個非秘密設定放在 Hermes 標準 `~/.hermes/.env`，不修改標準 LaunchAgent service definition。確定性 job ID 提供 replay-safe 防重；`pending` 先原子移至 `submitting`，Mail hand-off 成功後才移至 `submitted`。`submitted` 只表示 Mail.app 已接受 hand-off，**不代表醫院端最終收件**；`submitting`、`submitted`、`failed` 或其他既有狀態都不會自動重送。寄信失敗會保留 artifact 與錯誤證據，且 Discord 回答仍正常送出。
+
+### 正式使用行為
+
+1. 在原 Discord thread 輸入 `#醫學 你的問題`；若在 `#general`，使用 `@Hermes #醫學 你的問題`。
+2. Hermes 先注入詳細臨床回答格式，再產生正常 Discord 回答。
+3. Plugin 保存完整 Markdown、產生含真正表格的安全 HTML，並把 HTML 附回同一個 thread。
+4. 只有明確標記存在且本機設定完整時，才嘗試一次 Mail hand-off；同一題與同一回答不會因 hook replay 或 gateway restart 重寄。
+5. 若 Mail 失敗或狀態不明，Discord 回答不受影響，artifact 會保留，但系統不會自動重試。必須先人工核對狀態，再決定是否使用指定 job ID 手動處理。
+
+部署後查核已確認 `medical-answer-export` v0.2.0 由 Hermes PluginManager 正常載入，`pre_llm_call` 與 `transform_llm_output` 均已註冊；gateway restart 後 Discord 已重新連線。Plugin 測試 13/13、workflow 測試 10/10 通過，驗證過程使用 FakeAdapter／dry-run，未呼叫 `osascript`、未寄測試信。
+
+`hermes_adapter.py` 仍保留作為可獨立測試的 JSON ingress wrapper。JSON 必須含 `question`、`answer_markdown`、`model`，可含 `created_at`、`conversation`（platform/conversation_id/thread_id/message_id/channel_id）和 `attachments`。
+
+## 已知差異
+
+- Discord 沒有可靠的原生表格：表格改為附件提示；完整表格在 HTML。
+- code fence 絕不會被切開；若一個 fenced block 本身超過上限，planner 明確拒絕，需增加上限或縮短 block。
+- Discord 對話與任何 API/App 對話不會自動同步；此流程只保存交給它的 payload。
+- 若上游 Hermes/模型使用付費 API，費用仍由上游 API 用量產生；本機 MVP 不呼叫模型或圖片 API。
+
+## 測試
+
+```sh
+python3.11 -m unittest discover -s tests -v
+python3.11 -m unittest discover -s ~/.hermes/plugins/medical-answer-export -p 'test_plugin.py' -v
+```

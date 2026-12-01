@@ -1,0 +1,7 @@
+name: medical-answer-export
+version: 0.2.0
+description: "Archive qualifying Discord medical Q&A turns, attach safe HTML, and submit mail only for explicit medmail markers when locally enabled; fail-open and replay-safe."
+author: "local"
+hooks:
+  - pre_llm_call
+  - transform_llm_output

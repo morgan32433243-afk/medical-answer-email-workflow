@@ -1,0 +1,8 @@
+{
+  "question": "成人社區肺炎的門診評估原則？",
+  "answer_markdown": "# 門診初步評估\n\n請依當地指引與臨床情境判斷，這不是個別病人處方。\n\n| 項目 | 重點 |\n| --- | --- |\n| 嚴重度 | 評估生命徵象與警訊 |\n| 追蹤 | 安排適當回診與衛教 |\n\n**警訊**：呼吸窘迫或意識改變時應及時就醫。\n\n<script>alert('untrusted')</script>",
+  "model": "synthetic-test-model",
+  "created_at": "2026-12-01T09:00:00+08:00",
+  "conversation": {"platform": "discord", "conversation_id": "synthetic-conversation", "thread_id": "synthetic-thread"},
+  "attachments": [{"name": "optional-image.png", "media_type": "image/png", "embed_in_html": false, "alt_text": "Reserved for future image workflow"}]
+}

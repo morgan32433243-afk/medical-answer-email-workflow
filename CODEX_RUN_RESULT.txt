@@ -1,0 +1,19 @@
+已完成本機 MVP，未修改 Hermes 全域設定、Discord bot 或 Mail，也未寄出任何信件。
+
+重點交付：
+
+- 可執行 CLI：ingest、inspect、dry-run send、明確 `--send`、指定 failed job retry。
+- 安全 Markdown→HTML：支援表格，惡意 `<script>` 會 escape。
+- Discord 分段規劃：可設上限、不切斷 fenced code、表格改為 HTML 附件提示。
+- 原子 artifact/state 儲存：`pending/sent/failed/logs`，保留 `.md`、`.html`、metadata 與失敗證據。
+- macOS Mail adapter：只有 `--send` 才可能呼叫 `osascript`，所有值以獨立 argv 安全傳入。
+- project-local [Hermes wrapper](/Users/morgan/medical-answer-email-workflow/hermes_adapter.py) 與部署提案。
+- 完整說明見 [README.md](/Users/morgan/medical-answer-email-workflow/README.md)；實作與驗證紀錄見 [CODEX_IMPLEMENTATION_REPORT.md](/Users/morgan/medical-answer-email-workflow/CODEX_IMPLEMENTATION_REPORT.md)。
+
+驗證完成：
+
+```sh
+python3.11 -m unittest discover -s tests -v
+```
+
+結果：8 tests passed。另以無 PHI 的中文 synthetic payload dry-run，成功生成 `answer.md`、`report.html`、`metadata.json`；HTML 含真正 `<table>`、惡意 script 已 escape，且 dry-run 明確證明未呼叫 Mail/`osascript`。
