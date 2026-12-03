@@ -275,10 +275,16 @@ def write_note(*, question: str, answer: str, job_id: str, created_at: str, mode
         raise FileNotFoundError("Obsidian vault missing")
     specs = load_specialties() if specialties is None else tuple(specialties)
     classification = resolve_folder(vault, classify(question, answer, specs))
-    local = _local_date(created_at)
-    folder = vault / classification.folder / local.strftime("%Y") / local.strftime("%m")
+    # Find previous exports even after a user moves or renames a note, or while
+    # older date-based paths are being migrated.
+    medicine = vault / "Medicine"
+    if medicine.is_dir():
+        for existing in medicine.rglob("*.md"):
+            if not existing.is_symlink() and _note_job_id(existing) == job_id:
+                return existing
+    folder = vault / classification.folder
     folder.mkdir(parents=True, exist_ok=True)
-    base = f"{local.strftime('%Y-%m-%d')}_QA_{topic_from_question(question)}"
+    base = topic_from_question(question)
     for name in (base + ".md", f"{base}_{job_id[-8:]}.md"):
         path = folder / name
         if path.exists():

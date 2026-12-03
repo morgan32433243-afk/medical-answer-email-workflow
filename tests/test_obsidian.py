@@ -51,7 +51,7 @@ class ObsidianTests(unittest.TestCase):
             vault = _vault(d)
             path = _write(vault)
             self.assertEqual(path.relative_to(vault).as_posix(),
-                             "Medicine/2-Pulmonology/2026/12/2026-12-01_QA_間質性肺病診斷以及治療.md")
+                             "Medicine/2-Pulmonology/間質性肺病診斷以及治療.md")
             text = path.read_text(encoding="utf-8")
             self.assertIn('note_type: "medical_qa"', text)
             self.assertIn('question: "間質性肺病診斷以及治療"', text)
@@ -66,15 +66,26 @@ class ObsidianTests(unittest.TestCase):
     def test_local_date_uses_taipei_and_topic_is_filesystem_safe(self):
         with tempfile.TemporaryDirectory() as d:
             path = _write(_vault(d), question="a/b:c? 高血鉀 #醫學", created_at="2026-12-31T17:00:00+00:00")
-            self.assertEqual(path.parent.relative_to(d).as_posix(), "Medicine/4-Nephrology/2027/01")
-            self.assertEqual(path.name, "2027-01-01_QA_a-b-c-高血鉀.md")
+            self.assertEqual(path.parent.relative_to(d).as_posix(), "Medicine/4-Nephrology")
+            self.assertEqual(path.name, "a-b-c-高血鉀.md")
+            self.assertIn('date: "2027-01-01"', path.read_text(encoding="utf-8"))
+
+    def test_replay_finds_moved_or_legacy_note_by_job_id(self):
+        with tempfile.TemporaryDirectory() as d:
+            vault = _vault(d)
+            original = _write(vault)
+            legacy = original.parent / "2026" / "12" / "renamed.md"
+            legacy.parent.mkdir(parents=True)
+            original.rename(legacy)
+            self.assertEqual(_write(vault), legacy)
+            self.assertFalse(original.exists())
 
     def test_specialty_without_numbered_folder_goes_to_unmapped(self):
         with tempfile.TemporaryDirectory() as d:
             vault = Path(d)
             (vault / "Medicine" / "Pulmonology").mkdir(parents=True)  # unnumbered is not a match
             path = _write(vault)
-            self.assertEqual(path.parent.relative_to(vault).as_posix(), "Medicine/Unmapped_Clinical_Domain/2026/12")
+            self.assertEqual(path.parent.relative_to(vault).as_posix(), "Medicine/Unmapped_Clinical_Domain")
             self.assertIn('specialty: "pulmonology"', path.read_text(encoding="utf-8"))
             self.assertFalse((vault / "Medicine" / "Pulmonology" / "2026").exists())
 
@@ -129,7 +140,7 @@ class ObsidianTests(unittest.TestCase):
     def test_rule_survives_folder_resolution_and_is_recorded(self):
         with tempfile.TemporaryDirectory() as d:
             path = _write(_vault(d), question="#c 低血鈉處置", job_id="claude-na000001")
-            self.assertEqual(path.parent.relative_to(d).as_posix(), "Medicine/4-Nephrology/2026/12")
+            self.assertEqual(path.parent.relative_to(d).as_posix(), "Medicine/4-Nephrology")
             text = path.read_text(encoding="utf-8")
             self.assertIn('classification_rule: "electrolyte→nephrology"', text)
             other = _write(_vault(Path(d, "v2")), job_id="claude-x0000001")

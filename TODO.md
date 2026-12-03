@@ -1,13 +1,13 @@
 # 待辦清單
 
-最後更新：2026-12-01。專案現況與背景見 [`HANDOFF.md`](HANDOFF.md)。
+最後更新：2026-12-03。專案現況與背景見 [`HANDOFF.md`](HANDOFF.md)。
 狀態標記：`[ ]` 未開始、`[~]` 進行中、`[x]` 完成。完成後移到文末「已完成」並附日期與 commit。
 
 ---
 
 ## P1｜方案 A：`#筆記` 指令（由 Claude Code 自由編輯 Obsidian 筆記）
 
-- [ ] 尚未開始（2026-12-01 使用者同意納入待辦，尚未要求實作）
+- [~] 2026-12-03：已實作並部署受限工作副本、備份與復原；暫存 vault 真實 Claude 測試通過，Discord 實測待確認。預設僅允許 medical_qa，保留最近 20 份備份。
 
 **目標**：使用者在 Discord 用自然語言下任何筆記指令，由 Claude Code 讀寫 vault 中的筆記，並可上網查證最新指引。自由度接近直接和 Hermes 對話，但保有權限限制與可復原性。
 
@@ -19,7 +19,7 @@
 #筆記復原            ← 退回上一次 #筆記 修改前的狀態
 ```
 
-**規格**
+**原先規劃規格（部分與目前實作不同；實際行為以 HANDOFF 第 13、16 節及程式為準）**
 1. 觸發：在 `pre_gateway_dispatch`（`_on_claude_dispatch`）新增 `^#筆記(?:\s|$)` 與 `^#筆記復原(?:\s|$)`；沿用 gateway 授權檢查與 `claude_claims/` 防重複機制；背景執行，不阻塞 gateway。
 2. 引擎：Claude Code（使用者傾向；Claude 可精確限制工具與目錄）。
    - 工具僅限：`Read,Edit,Write,Glob,Grep,WebSearch,WebFetch`（`--tools` 與 `--allowedTools` 同值）。**不可開放 Bash** 或任何執行指令的工具。
@@ -36,16 +36,16 @@
 10. 測試：權限參數（無 Bash、有路徑拒絕規則）、備份與復原、session 接續、frontmatter 保護、失敗時 fail-open 並回報；測試一律使用暫存 vault。
 11. 文件：更新 `HANDOFF.md`、`README.md`、`plugin.yaml` 版本號。
 
-**開放問題（實作前與使用者確認）**
-- 備份保留份數與是否需要依日期保留。
-- `#筆記` 是否也允許修改 ward_pipeline 的 SOAP 草稿（`ward_soap_draft`），或只限 `medical_qa` 筆記。
+**尚待決定**
+- 目前採用預設最近 20 份；是否另外依日期保留。
+- 目前只限 `medical_qa`；是否允許修改 ward_pipeline 的 SOAP 草稿（`ward_soap_draft`）。
 - 是否要提供 Codex 版本（`#gpt筆記`）。
 
 ---
 
 ## P2｜其他待辦
 
-- [ ] **確認醫院信箱實際收件**：2026-12-01 22:31、22:32 兩封（膽道炎、肝功能異常）已在 Mail「寄件備份」，待使用者在醫院信箱確認。
+- [x] **確認醫院信箱實際收件**：使用者於 2026-12-03 確認已收到信。
 - [ ] **email gateway 停擺**：`ai.hermes.email.gateway` 自 2026-11-27 Gmail IMAP 認證失敗。需使用者重新產生 Gmail 應用程式密碼，填入 `~/.hermes-email/.env`（值含空格必須加雙引號），再重啟該 gateway。
 - [ ] **ward_pipeline 寫入未編號資料夾**：決定是否讓 ward_pipeline_runtime 的 SOAP 匯出也改用 `N-<Specialty>` 編號資料夾（需使用者同意才能動 ward_pipeline）。
 - [ ] **自動判定的上下文問題**：未加標記的醫學問題改由 Codex 回答後，thread 中的醫學追問會失去 Hermes 對話脈絡；觀察誤判與追問情形，必要時改進判定（例如只在 thread 第一則訊息或明確問句時自動分流）。

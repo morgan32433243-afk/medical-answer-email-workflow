@@ -38,7 +38,7 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("CLAUDE RESULT", adapter.messages)
             self.assertIn("DOCUMENT", adapter.messages)
             self.assertTrue(any("disabled" in x for x in adapter.messages))
-            notes = list(Path(d).glob("Medicine/*/*/*/*_QA_test.md"))
+            notes = list(Path(d).glob("Medicine/*/test.md"))
             self.assertEqual(len(notes), 1)
             self.assertIn('route: "claude"', notes[0].read_text(encoding="utf-8"))
 
@@ -65,6 +65,9 @@ class ClaudeCommandTests(unittest.TestCase):
         self.assertNotIn("Bash", " ".join(argv))
         prompt = run.call_args.kwargs["input"]
         self.assertIn("## 參考指引", prompt)
+        self.assertIn("內科專科考試重點", prompt)
+        self.assertIn("不得假稱曾查閱或引用歷屆試題", prompt)
+        self.assertNotIn("情境練習", prompt)
         self.assertIn("AKI", prompt)
 
 
@@ -87,7 +90,7 @@ class CodexRouteTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("CODEX RESULT", adapter.messages)
             self.assertTrue(any(x.startswith("GPT（Codex） 已完成") for x in adapter.messages))
             self.assertEqual([p.name[:6] for p in Path(d, "pending").iterdir()], ["codex-"])
-            notes = list(Path(d).glob("Medicine/*/*/*/*_QA_敗血症.md"))
+            notes = list(Path(d).glob("Medicine/*/敗血症.md"))
             self.assertEqual(len(notes), 1)
             text = notes[0].read_text(encoding="utf-8")
             self.assertIn('route: "codex"', text)
@@ -110,6 +113,8 @@ class CodexCommandTests(unittest.TestCase):
         self.assertTrue({"shell_tool", "unified_exec", "plugins", "computer_use", "browser_use"} <= disabled)
         self.assertFalse(any("dangerously" in a for a in argv))
         self.assertIn("## 參考指引", run.call_args.kwargs["input"])
+        self.assertIn("內科專科考試重點", run.call_args.kwargs["input"])
+        self.assertNotIn("情境練習", run.call_args.kwargs["input"])
 
     def test_codex_failure_raises(self):
         with patch.object(plugin.subprocess, "run", return_value=types.SimpleNamespace(returncode=1)):
@@ -143,7 +148,7 @@ class AutoDetectedRouteTests(unittest.IsolatedAsyncioTestCase):
                 mail_send.assert_not_called()
             self.assertTrue(any("not_sent" in x for x in adapter.messages))
             self.assertEqual([p.name[:6] for p in Path(d, "pending").iterdir()], ["codex-"])
-            notes = list(Path(d).glob("Medicine/*/*/*/*_QA_*.md"))
+            notes = list(Path(d).glob("Medicine/*/*.md"))
             self.assertEqual(len(notes), 1)
             self.assertIn('mail_trigger: "auto-detected"', notes[0].read_text(encoding="utf-8"))
 
@@ -186,3 +191,16 @@ class ShortTagDispatchTests(unittest.IsolatedAsyncioTestCase):
             calls = run.call_args_list
             self.assertEqual(calls[0].args[4], "claude"); self.assertTrue(calls[0].kwargs["send_mail"])
             self.assertEqual(calls[1].args[4], "codex"); self.assertTrue(calls[1].kwargs["send_mail"])
+
+class NoteDispatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_note_route_authorized_and_deduplicated(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {'MEDMAIL_DATA_DIR': d}):
+            adapter = Adapter()
+            gateway = types.SimpleNamespace(_is_user_authorized=lambda source: True, adapters=types.SimpleNamespace(get=lambda key: adapter))
+            source = types.SimpleNamespace(platform=types.SimpleNamespace(value='discord'), chat_id='thread')
+            event = types.SimpleNamespace(source=source, text='#筆記 修改低血鈉', message_id='note1')
+            with patch.object(plugin, '_run_note_dispatch') as dispatch:
+                self.assertEqual(plugin._on_claude_dispatch(event, gateway)['reason'], 'note route')
+                self.assertEqual(plugin._on_claude_dispatch(event, gateway)['reason'], 'duplicate medical message')
+                await asyncio.sleep(0)
+                dispatch.assert_awaited_once_with(adapter, 'thread', '修改低血鈉', 'note')

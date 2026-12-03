@@ -1,6 +1,6 @@
 # 交班清單：medical-answer-email-workflow
 
-最後更新：2026-12-01（Asia/Taipei）。最新 commit 請以 `git log -1` 為準。
+最後更新：2026-12-03（Asia/Taipei）。最新 commit 請以 `git log -1` 為準。
 本文件為純 Markdown，不依賴任何特定 AI 工具的語法；Claude Code、Codex 或人工都可直接閱讀。
 待辦事項見 [`TODO.md`](TODO.md)。
 
@@ -12,20 +12,20 @@
 Hermes 外掛把問題交給 **Claude Code** 或 **Codex CLI**（兩者都會上網查證最新指引），
 產生回答後：存檔 → 依科別寫入 Obsidian 筆記 → 由 macOS Mail 寄到醫院信箱 → 在 Discord 分段回覆並附 HTML。
 
-## 2. 目前狀態（2026-12-01 已上線、已實測）
+## 2. 目前狀態（2026-12-03）
 
 | 項目 | 狀態 |
 |---|---|
-| Hermes 外掛 `medical-answer-export` | v0.6.4，已部署並載入，hooks：`pre_gateway_dispatch`、`pre_llm_call`、`transform_llm_output` |
+| Hermes 外掛 `medical-answer-export` | v0.7.1，已部署並載入，hooks：`pre_gateway_dispatch`、`pre_llm_call`、`transform_llm_output` |
 | `#醫學` → Claude Code（Sonnet，WebSearch/WebFetch） | ✅ 2026-12-01 22:28 實測成功（肝功能異常鑑別診斷，約 4 分 50 秒） |
 | `#gpt醫學` → Codex CLI（gpt-5.6-sol，原生 web_search） | ✅ 2026-12-01 22:28 實測成功（急性膽道炎，約 2 分 20 秒） |
-| 回答附「## 參考指引」（名稱、年份、網址、查證日期） | ✅ 兩條路徑皆有 |
+| 回答格式 | 兩條路徑使用臨床實戰＋內科專科考試提示詞，要求查證與附來源；新版尚無 Discord 端到端實測 |
 | Obsidian 依科別寫入筆記 | ✅ |
-| 寄信到醫院信箱 | ✅ Mail.app「寄件備份」有信；**醫院端實際收件尚待使用者確認** |
+| 寄信到醫院信箱 | ✅ Mail.app「寄件備份」有信；**醫院端收件已於 2026-12-03 經使用者確認** |
 | 未加標記、自動判定的醫學問題 → Codex（可上網，不寄信） | ✅ 2026-12-01 起（v0.5.0） |
 | 短標籤 `#c`（Claude）／`#g`（Codex），含寄信 | ✅ 2026-12-01 起（v0.6.0） |
-| 測試 | workflow 33/33、plugin 14/14 通過 |
-| GitHub 備份 | `git@github.com:morgan32433243-afk/medical-answer-email-workflow.git`（private），`main` 已同步 |
+| 測試 | workflow 38/38、plugin 14/14 通過（2026-12-03）；既有短標籤測試會輸出未 await 的 mock coroutine 警告 |
+| GitHub 備份 | `git@github.com:morgan32433243-afk/medical-answer-email-workflow.git`（private）；同步狀態以 `git status` 與遠端為準 |
 
 ## 3. 資料流
 
@@ -90,7 +90,7 @@ Discord 訊息
 
 ## 7. Obsidian 筆記規則
 
-- 路徑：`Medicine/<N>-<Specialty>/YYYY/MM/YYYY-MM-DD_QA_<問題摘要>.md`（日期以 Asia/Taipei 計）。
+- 路徑：`Medicine/<N>-<Specialty>/<問題摘要>.md`（日期保留在 frontmatter，不建立年月資料夾）。
 - **科別資料夾以 vault 實際存在的編號資料夾為準**（使用者自訂編號）：
   `1-Cardiology` `2-Pulmonology` `3-Gastroenterology_Hepatology` `4-Nephrology` `5-Hematology_Oncology`
   `6-Infectious_Disease` `7-Endocrinology` `8-Rheumatology` `9-Neurology`，以及 `Unmapped_Clinical_Domain`。
@@ -102,7 +102,7 @@ Discord 訊息
 - 規則定義在 `medmail/obsidian.py` 的 `_RULES`（每條：名稱、比對式、排除式、科別）。
 - 科別判定：關鍵字比對（問題權重高於回答前 4000 字），分數 < 3 或平手 → Unmapped。
 - frontmatter：`note_type: "medical_qa"`、`job_id`、`question`、`date`、`created_at`、`model`、`route`（claude/codex/hermes）、`mail_trigger`（explicit/auto-detected）、`specialty`、`obsidian_folder`、`classification_score`、`needs_human_review`、`tags`。
-- 同一 job 重播 → 找到既有筆記不重寫；同檔名不同 job → 檔名加 job ID 末 8 碼。
+- 同一 job 重播 → 在 Medicine 內搜尋 job_id，找到既有筆記不重寫；同檔名不同 job → 檔名加 job ID 末 8 碼。
 - 寫入失敗只記 `plugin.log` 的 `obsidian_failed`，不影響回覆與寄信。
 - 同一 vault 內也有 ward_pipeline_runtime 的 SOAP 草稿（`note_type: "ward_soap_draft"`，檔名 `日期_bed-…`），兩者不衝突。
 
@@ -175,3 +175,27 @@ $PY -m medmail.cli --data-dir data/hermes obsidian-backfill \
 - 版本號在 `hermes_plugin/plugin.yaml`，功能變更時遞增。
 - `data/`、`local_config.json` 不可提交。commit 前檢查不含 API key、密碼、病人資料。
 - 修改功能後同步更新本文件、`TODO.md`、`README.md`。
+
+## 13. 筆記編輯開發中（2026-12-03）
+
+`#筆記` 與 `#筆記復原` 的初版位於 `medmail/note_editor.py` 與 `claude_plugin_staged.py`。Claude `--restricted` 限制在隔離工作副本，只複製 `medical_qa`，不開放 shell；SOAP 等其他檔案不開放。每次備份 Medicine，保留最近 20 份；復原前檢查目標檔是否有外部修改。暫存 vault 的真實 Claude 編輯和復原測試成功。v0.7.0 已部署，gateway 已重新連線；Discord 端到端實測尚待確認。
+
+## 14. 筆記目錄調整（2026-12-03）
+
+醫學問答直接放在科別資料夾下，以主題作檔名；日期保留在 frontmatter。原有 19 篇已搬移，相關 wiki 連結已更新；搬移前完整備份及對照表在 `data/hermes/migration_backups/`。同名時檔名附 job ID。原本筆記復原紀錄的檔案在搬移前已有外部變動，故未修改該復原紀錄，復原會安全停止。
+
+## 15. 醫學回答提示詞（2026-12-03）
+
+Claude 與 Codex 共用更新後的臨床實戰與台灣內科專科考試版提示詞；完整回答涵蓋考點、適用條件、比較、陷阱與考前複習，不要求情境練習。使用者指定短版時優先遵從。最終來源段落為「參考指引與資料來源」。CLI 權限與分流維持原設定。
+
+## 16. 2026-12-03 交班：19 篇筆記重整
+
+- 使用者要求依新版醫學提示詞重寫原有 19 篇，並逐篇寄到設定的醫院信箱。19 篇主題與完成狀態見 [`NOTE_REFRESH_TRACKER.md`](NOTE_REFRESH_TRACKER.md)；均已更新、逐篇建立寄信工作並進入 `submitted`。這表示 Mail 已接受，不保證醫院端已實際收到。
+- 科別：Cardiology 2、Pulmonology 4、Gastroenterology/Hepatology 2、Nephrology 2、Hematology/Oncology 3、Endocrinology 1、Neurology 3、Unmapped 2。高血鉀筆記的原題含系統測試標記，已依原題處理。
+- Cardiology 與 Pulmonology 使用 Claude Code；之後因 Claude 使用量上限，使用共用相同提示詞與上網設定的 Codex CLI。口服抗凝血劑筆記要求維持濃縮用途。
+- 原位更新，保留原本 frontmatter 的 `note_type`、`job_id` 等，新增 `last_refreshed_at`、`last_refresh_model`、`last_refresh_job_id`。每篇查證程度不一；臨床內容和藥物劑量仍需醫師核對指引原文、台灣仿單與院內規範。
+- 搬移前全量備份在 `data/hermes/migration_backups/`；各科更新前原稿分別在 `data/hermes/note_refresh_20261203/`、`pulmonology_refresh_20261203/`、`gastro_refresh_20261203/`、`nephrology_refresh_20261203/`、`hematology_refresh_20261203/`、`remaining_refresh_20261203/`。這些都是本機 `data/`，**不進 GitHub**，不要把筆記正文、信箱設定、病人資訊或憑證加入 Git。
+- 郵件提交需檢查 Mail outbox；`submitted` 不可當作送達。即使剛看到 outbox 為空，下一封仍可能碰上前一封的非同步處理；失敗或狀態不明不可盲目重寄，先核對寄件備份與 outbox。
+- 下一步：由使用者確認醫院收件；可選擇在 Discord 端實測 `#筆記`／`#筆記復原` 與新版醫學提示詞。上述測試應避免覆蓋近期修改；`#筆記` 限定 medical_qa 工作副本，SOAP 不提供編輯。
+- `#筆記復原` 只針對最近紀錄中的變更，若現有檔案與預期不同會停止；重新整理 19 篇後，較早復原紀錄不保證可直接使用。全量原稿請從上述本機備份查找。
+- 已知限制：無標記醫學追問不帶 thread 上下文；重啟 gateway 會中斷進行中問答；登入失效提示仍泛用。詳見第 10 節與 TODO。

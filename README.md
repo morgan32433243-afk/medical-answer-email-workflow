@@ -73,14 +73,14 @@ User-local plugin 位於 `~/.hermes/plugins/medical-answer-export/`。它只處�
 
 未加標記、但被關鍵字判定為醫學的問題（不含 `/` 開頭的指令）也由 Codex 回答並寫 Obsidian 筆記，但**不寄信**（v0.5.0）。
 
-兩條路徑都由 `pre_gateway_dispatch` 在 Hermes LLM 之前攔截（需通過 gateway 授權），背景產生回答後：存 `data/hermes/`（job 前綴 `claude-`／`codex-`）→ 寫 Obsidian 筆記 → 寄信（`MEDMAIL_AUTO_SEND=1` 時）→ Discord 分段回覆＋HTML。回答規格要求先查證最新指引，最後附「## 參考指引」（名稱、年份、網址、查證日期），查不到需註明「未能查證最新版本」。同一則 Discord 訊息以 `claude_claims/` 防重複處理。
+兩條路徑都由 `pre_gateway_dispatch` 在 Hermes LLM 之前攔截（需通過 gateway 授權），背景產生回答後：存 `data/hermes/`（job 前綴 `claude-`／`codex-`）→ 寫 Obsidian 筆記 → 寄信（`MEDMAIL_AUTO_SEND=1` 時）→ Discord 分段回覆＋HTML。回答規格要求先查證最新指引，完整回答加入內科專科考試重點，最後附「## 參考指引與資料來源」（名稱、年份、網址、查證日期），查不到需註明「未能查證最新版本」。同一則 Discord 訊息以 `claude_claims/` 防重複處理。
 
 ## Obsidian 學習筆記（v0.3.0）
 
 每個被存檔的醫學問答（`#醫學` 的 Claude 路徑、`#gpt醫學`、Hermes 依關鍵字自動判定的醫學問題）都會另外寫一則筆記到 Obsidian vault：
 
 ```
-Medicine/<編號>-<科別>/YYYY/MM/YYYY-MM-DD_QA_<問題摘要>.md
+Medicine/<編號>-<科別>/<問題摘要>.md
 ```
 
 - 科別以 `ward_pipeline_runtime/taxonomy/clinical_specialty_map.yml` 的 12 科關鍵字判定（**唯讀**，不 import ward_pipeline 程式）；問題文字權重高於回答。分數不足或平手時放入 `Medicine/Unmapped_Clinical_Domain/`。
@@ -113,3 +113,7 @@ Medicine/<編號>-<科別>/YYYY/MM/YYYY-MM-DD_QA_<問題摘要>.md
 ~/.hermes/hermes-agent/venv/bin/python -m unittest discover -s tests -v
 ~/.hermes/hermes-agent/venv/bin/python -m unittest discover -s hermes_plugin -p 'test_plugin.py' -v
 ```
+
+### Discord 筆記編輯
+
+`#筆記 <指令>` 使用 Claude 在隔離副本編輯 `medical_qa` 筆記，完成後列出檔案變更；`#筆記復原` 還原上一次變更，再執行一次可撤銷復原。操作不寄信。每次編輯前備份 Medicine，預設保留最近 20 份；若目標在編輯後另有變動，復原會停止。SOAP 草稿和其他類型筆記不提供給 Claude 編輯。

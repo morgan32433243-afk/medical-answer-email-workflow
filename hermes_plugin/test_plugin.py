@@ -93,8 +93,8 @@ class MedicalAnswerExportPluginTests(unittest.TestCase):
         context = (result or {}).get("context", "")
         self.assertIn("資深內科主治醫師", context)
         self.assertIn("Differential diagnosis", context)
-        self.assertIn("轉 ICU 時機", context)
-        self.assertIn("醫學主題預設採詳細", context)
+        self.assertIn("轉入 ICU", context)
+        self.assertIn("內科專科考試重點", context)
         self.assertIn("明確要求「快速」", context)
 
     def test_nonmedical_pre_hook_does_not_inject_context(self):
@@ -136,7 +136,7 @@ class MedicalAnswerExportPluginTests(unittest.TestCase):
         html = (pending[0] / "report.html").read_text(encoding="utf-8")
         self.assertIn("<table>", html)
         self.assertIn("醫療內容需由醫師確認", html)
-        notes = list(self.vault.glob("Medicine/*/*/*/*_QA_*.md"))
+        notes = list(self.vault.glob("Medicine/*/*.md"))
         self.assertEqual(len(notes), 1)
         self.assertIn('mail_trigger: "auto-detected"', notes[0].read_text(encoding="utf-8"))
 
