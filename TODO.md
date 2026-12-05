@@ -1,6 +1,6 @@
 # 待辦清單
 
-- [ ] 2026-12-05 v0.9.1 簡化 `#補充 <job_id>`（引擎依 job_id 前綴）已實作與測試，待同意後部署。
+- [x] 2026-12-05 v0.9.1 簡化 `#補充 <job_id>`（引擎依 job_id 前綴）：commit `da3bb46`，12:46 經使用者同意部署，外掛 0.9.1 載入、Discord 已重新連線。
 - [~] 2026-12-05 PDF 補充唯一筆記：v0.9.0 已實作並通過測試（含暫存 vault 真實 Codex，commit `6c50d83`），2026-12-05 12:25 已部署並確認 Discord 重新連線。待辦：Discord 手機端實測 `#補充c`／`#補充g`；決定是否加入「並寄信」、OCR。詳見 [PDF_NOTE_HANDOFF.md](PDF_NOTE_HANDOFF.md)。
 
 - [~] 2026-12-05 Pocket Medicine 本機搜尋：程式、私有索引與 v0.8.0 已部署，gateway 已重新連線；正式問答端到端驗證待完成。實作 commit `88ded36`。
