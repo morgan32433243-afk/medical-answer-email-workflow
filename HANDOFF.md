@@ -4,6 +4,10 @@
 
 已由 Claude Code 實作 v0.9.0「`#補充c|#補充g <job_id> <指令>` + PDF → 指定引擎 → 更新唯一 medical_qa 筆記」（`medmail/pdf_supplement.py`、`medmail/pdf_extract.py`、外掛 `_run_supplement_dispatch`），並在醫學問答完成後另送一則只含 job_id 的訊息。測試 tests 69/69、plugin 14/14 通過；合成 PDF + 暫存 vault 的真實 Codex 與 Claude 測試都成功。經使用者同意，2026-12-05 12:25 已部署 v0.9.0 並重啟 gateway（重啟前確認無進行中的 Claude/Codex 工作），外掛載入與 Discord 重新連線已確認；Discord 端到端未測。設計、限制與後續事項見 [PDF_NOTE_HANDOFF.md](PDF_NOTE_HANDOFF.md)。
 
+## Pocket Medicine 搜尋排名修正（2026-12-05）
+
+急性腎損傷筆記沒有 Pocket Medicine 內容：搜尋命中的是書末縮寫表（PDF 716–739）與索引（740–762），真正章節（304–307）排在後面，Codex 依規則不引用無關片段。`medmail/pocket_search.py` 新增 `is_back_matter`（≥15 行縮寫詞或 ≥15 個「4-3」式章節索引即排除），候選由 8 增至 30。全書驗證：書末 47 頁全部排除、正文無誤判；AKI 改為命中 305/304/307。查詢以子程序執行，免重啟即生效。
+
 ## Pocket Medicine 搜尋（2026-12-05，已部署）
 
 已建立本機 FTS 索引 `data/pocket_medicine/pages.sqlite3`（不進 Git），來源為 Downloads 的 Pocket Medicine 第 9 版 PDF。Claude/Codex 路徑在回答前，以獨立子程序最多查詢 5 秒；缺少索引、逾時、錯誤或無結果時繼續原流程。最多傳送三段至所選引擎，需依授權確認雲端處理；網路指引與文獻仍為主要來源。索引含書籍文字，應維持私密且不納入備份庫。`MEDMAIL_POCKET_ENABLED=0` 停用。中文同義詞表有限，搜尋不保證命中；數值及頁碼應核對原書。搜尋為 PDF 頁碼而非印刷頁碼。建立索引用系統 Python 的 pypdf；執行查詢不需要 pypdf。經使用者同意，2026-12-05 已部署 v0.8.0 並重啟 gateway，外掛載入及 Discord 重新連線已確認；未做真實問答、郵件或正式 vault 端到端測試。

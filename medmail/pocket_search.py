@@ -17,6 +17,19 @@ ALIASES = {
 }
 STOP = {'medical', 'the', 'and', 'for', 'with', 'how', 'what', 'treatment', 'management', 'diagnosis', 'gpt'}
 
+_ABBREVIATION_LINE = re.compile(r'^[A-Z][A-Za-z0-9/&.\-]{1,6}$')
+_INDEX_REF = re.compile(r'\b(?:\d{1,2}|[A-Z])-\d{1,2}\b')
+
+
+def is_back_matter(body):
+    """Abbreviation lists and the index mention every term but teach nothing; they
+    used to outrank the real chapter (e.g. AKI ranked index pages above 4-x)."""
+    lines = [line.strip() for line in body.splitlines()]
+    if sum(bool(_ABBREVIATION_LINE.match(line)) for line in lines) >= 15:
+        return True
+    return len(_INDEX_REF.findall(body)) >= 15
+
+
 def terms(question):
     q = question.lower()
     result = [v for k, v in ALIASES.items() if k in q]
@@ -32,8 +45,8 @@ def search(db, question):
         found = {}
         for term in words:
             query = '"' + term.replace('"', '""') + '"'
-            for page, body in connection.execute('SELECT page, body FROM pages WHERE pages MATCH ? AND CAST(page AS INTEGER) > 15 ORDER BY rank LIMIT 8', (query,)):
-                if page not in found:
+            for page, body in connection.execute('SELECT page, body FROM pages WHERE pages MATCH ? AND CAST(page AS INTEGER) > 15 ORDER BY rank LIMIT 30', (query,)):
+                if page not in found and not is_back_matter(body):
                     match = re.search(re.escape(term), body, re.I)
                     if match:
                         start = max(0, match.start() - 300)

@@ -26,6 +26,24 @@ class PocketTests(unittest.TestCase):
             self.assertEqual(pocket_search.search(db, '肺炎'), [])
             self.assertEqual(pocket_search.search(Path(d) / 'absent', '低血鈉'), [])
 
+    def test_abbreviation_and_index_pages_are_skipped(self):
+        abbreviations = '\n'.join(['AFB', 'AFL', 'AKI', 'ALF', 'ALL', 'ALS', 'AML', 'ANA', 'ARB', 'ARDS',
+                                    'AS', 'ASA', 'ASD', 'AST', 'AT', 'AV', 'BUN', 'CAD', 'CHF', 'CKD'])
+        abbreviations += '\nacute kidney injury\nacute liver failure'
+        index = 'INDEX\n' + '\n'.join(f'term {i}, 4-{i}' for i in range(1, 17)) + '\nacute kidney injury, 4-3'
+        chapter = 'ACUTE KIDNEY INJURY\nDefinition: rise in creatinine. 4-3'
+        self.assertTrue(pocket_search.is_back_matter(abbreviations))
+        self.assertTrue(pocket_search.is_back_matter(index))
+        self.assertFalse(pocket_search.is_back_matter(chapter))
+        with tempfile.TemporaryDirectory() as d:
+            db = Path(d) / 'index.db'
+            con = sqlite3.connect(db)
+            con.execute('CREATE VIRTUAL TABLE pages USING fts5(page UNINDEXED, body)')
+            con.executemany('INSERT INTO pages VALUES (?, ?)', [(717, abbreviations), (740, index), (305, chapter)])
+            con.commit()
+            con.close()
+            self.assertEqual([m['page'] for m in pocket_search.search(db, '急性腎損傷')], [305])
+
     def test_timeout_and_errors_are_fail_open(self):
         with tempfile.TemporaryDirectory() as d, patch.dict('os.environ', {'MEDMAIL_WORKFLOW_ROOT': d, 'MEDMAIL_POCKET_ENABLED': '1'}):
             index = Path(d) / 'data/pocket_medicine/pages.sqlite3'
