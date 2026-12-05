@@ -2,7 +2,7 @@
 
 ## 2026-12-05：PDF 補充筆記交接
 
-使用者希望改由 Claude Code 繼續規劃及開發「Discord PDF + job_id + 指令 → 指定 Claude Code/Codex → 更新唯一 Obsidian 筆記」。完整需求、現有差異、安全限制及測試順序見 [PDF_NOTE_HANDOFF.md](PDF_NOTE_HANDOFF.md)。目前只完成規劃，未實作。使用者表示文件允許送交 AI 服務。
+已由 Claude Code 實作 v0.9.0「`#補充c|#補充g <job_id> <指令>` + PDF → 指定引擎 → 更新唯一 medical_qa 筆記」（`medmail/pdf_supplement.py`、`medmail/pdf_extract.py`、外掛 `_run_supplement_dispatch`），並在醫學問答完成後另送一則只含 job_id 的訊息。測試 tests 69/69、plugin 14/14 通過；合成 PDF + 暫存 vault 的真實 Codex 測試成功。**尚未部署**（需使用者同意重啟 gateway），Discord 端到端未測。設計、限制與後續事項見 [PDF_NOTE_HANDOFF.md](PDF_NOTE_HANDOFF.md)。
 
 ## Pocket Medicine 搜尋（2026-12-05，已部署）
 

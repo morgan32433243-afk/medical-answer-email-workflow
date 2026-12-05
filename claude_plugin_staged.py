@@ -26,6 +26,9 @@ _EXPLICIT_RE = re.compile(r"(?:^|\s)(?:[#＃]gpt醫學|[#＃]醫學|[#＃]medica
 _SHORT_TAG_RE = re.compile(r"^[#＃][cg](?:\s|$)", re.I)
 _GPT_RE = re.compile(r"^(?:[#＃]gpt醫學|[#＃]g)(?:\s|$)", re.I)
 _NOTE_RE = re.compile(r"^[#＃]筆記(復原)?(?:\s|$)")
+# PDF supplement: "#補充c <job_id> <指令>" (Claude Code) / "#補充g …" (Codex). Engine is
+# fixed by the tag; there is no fallback to another engine or to Hermes.
+_SUPPLEMENT_RE = re.compile(r"^[#＃]補充([cg])(?:\s+|$)", re.I)
 _SENDER_PREFIX_RE = re.compile(r"^\[[^\]\n]{1,80}\]\s*")
 
 # Strong terms are sufficiently clinical to trigger alone. Weak terms require two
@@ -363,9 +366,14 @@ def _pocket_context(question: str) -> str:
 
 
 def _claude_answer(question: str) -> str:
-    """Generate a fresh answer. Only web search/fetch are available: no shell, no file
-    access, no persisted session, no user settings or MCP servers."""
-    prompt = _CLINICAL_ANSWER_CONTEXT + "\n\n" + _GUIDELINE_CONTEXT + _pocket_context(question) + "\n\n使用者問題：\n" + question
+    """Generate a fresh answer through the restricted Claude runner."""
+    return _claude_run(_CLINICAL_ANSWER_CONTEXT + "\n\n" + _GUIDELINE_CONTEXT + _pocket_context(question)
+                       + "\n\n使用者問題：\n" + question)
+
+
+def _claude_run(prompt: str) -> str:
+    """Only web search/fetch are available: no shell, no file access, no persisted
+    session, no user settings or MCP servers."""
     result = subprocess.run(
         ["/Users/morgan/.local/bin/claude", "-p", "--model", "sonnet",
          "--tools", _CLAUDE_WEB_TOOLS, "--allowedTools", _CLAUDE_WEB_TOOLS,
@@ -390,8 +398,13 @@ _CODEX_DISABLED_FEATURES = (
 
 def _codex_answer(question: str) -> str:
     """Generate a fresh answer with OpenAI's native web search through Codex CLI."""
+    return _codex_run(_CLINICAL_ANSWER_CONTEXT + "\n\n" + _GUIDELINE_CONTEXT + _pocket_context(question)
+                      + "\n\n使用者問題：\n" + question)
+
+
+def _codex_run(prompt: str) -> str:
+    """Read-only sandbox, native web search only, every tool feature disabled."""
     import tempfile
-    prompt = _CLINICAL_ANSWER_CONTEXT + "\n\n" + _GUIDELINE_CONTEXT + _pocket_context(question) + "\n\n使用者問題：\n" + question
     with tempfile.TemporaryDirectory(prefix="medmail-codex-") as work:
         out = Path(work) / "answer.md"
         argv = [_CODEX_BIN, "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
@@ -529,9 +542,12 @@ def _on_claude_dispatch(event, gateway, **_):
     if getattr(getattr(source, "platform", None), "value", "") != "discord":
         return None
     question = _clean_question(getattr(event, "text", ""))
-    note_match = _NOTE_RE.match(question)
+    supplement_match = _SUPPLEMENT_RE.match(question)
+    note_match = None if supplement_match else _NOTE_RE.match(question)
     explicit = _is_explicit_medmail(question)
-    if note_match:
+    if supplement_match:
+        engine = "supplement"
+    elif note_match:
         engine = "note_undo" if note_match.group(1) else "note"
     elif explicit:
         engine = "codex" if _GPT_RE.match(question) else "claude"
@@ -557,6 +573,13 @@ def _on_claude_dispatch(event, gateway, **_):
     except Exception:
         _audit("claude_claim_failed")
         return {"action": "skip", "reason": "medical route unavailable"}
+    if supplement_match:
+        media = list(zip(list(getattr(event, "media_urls", None) or []),
+                         list(getattr(event, "media_types", None) or []) + [""] * 64))
+        asyncio.get_running_loop().create_task(_run_supplement_dispatch(
+            adapter, chat_id, "claude" if supplement_match.group(1).lower() == "c" else "codex",
+            question[supplement_match.end():].strip(), media, identity))
+        return {"action": "skip", "reason": "pdf supplement route"}
     if note_match:
         asyncio.get_running_loop().create_task(_run_note_dispatch(adapter, chat_id, question[note_match.end():].strip(), engine))
         return {"action": "skip", "reason": "note route"}
@@ -630,11 +653,94 @@ async def _run_claude_dispatch(adapter, chat_id: str, question: str, identity: s
             await adapter.send(chat_id, chunk)
         await adapter.send_document(chat_id, str(folder / "report.html"))
         await adapter.send(chat_id, display + " 已完成；郵件狀態：" + status + "（submitted 表示 Mail 已接受，不代表收件端已送達）。")
+        await adapter.send(chat_id, "job_id（補充 PDF 時使用：#補充c 或 #補充g <job_id> 指令，並附上 PDF）：")
+        await adapter.send(chat_id, job_id)
         _audit(f"{engine}_exported job_id={job_id} mail={status} obsidian={note_status}")
     except Exception as exc:
         _audit(f"{engine}_route_failed type={type(exc).__name__}")
         logger.warning("%s route failed (%s)", display, type(exc).__name__)
         await adapter.send(chat_id, display + " 醫學流程失敗，請檢查狀態後再試。郵件狀態可能需要核對。")
+
+
+_SUPPLEMENT_ENGINES = {
+    # engine: (runner function name, user-facing label; the requested model is not
+    # independently verified, so the label says so)
+    "claude": ("_claude_run", "Claude Code（要求模型 sonnet；實際執行模型未驗證）"),
+    "codex": ("_codex_run", "Codex CLI（要求模型 " + _CODEX_MODEL + "；實際執行模型未驗證）"),
+}
+
+
+def _attachment_dir() -> Path:
+    configured = os.environ.get("MEDMAIL_ATTACHMENT_DIR")
+    if configured:
+        return Path(configured).expanduser()
+    try:
+        from gateway.platforms.base import get_document_cache_dir
+        return Path(get_document_cache_dir())
+    except Exception:
+        return Path.home() / ".hermes" / "cache" / "documents"
+
+
+async def _run_supplement_dispatch(adapter, chat_id: str, engine: str, args: str,
+                                   media: list, identity: str):
+    """PDF → chosen engine → one note. Never falls back to another engine or to Hermes;
+    never sends mail; leaves the vault untouched on any failure."""
+    runner_name, label = _SUPPLEMENT_ENGINES[engine]
+    tag = "#補充" + ("c" if engine == "claude" else "g")
+    try:
+        root = str(_workflow_root())
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from medmail import pdf_supplement as ps
+        from medmail.obsidian import vault_dir
+        from medmail.discord import plan_messages
+        parts = args.split(None, 1)
+        job_id = parts[0] if parts else ""
+        instruction = parts[1].strip() if len(parts) > 1 else ""
+        if not job_id or not ps.JOB_ID_RE.match(job_id):
+            await adapter.send(chat_id, f"格式：{tag} <job_id> <指令>，並在同一則訊息附上一個 PDF。")
+            return
+        if not instruction:
+            instruction = "把 PDF 中與本筆記主題相關、尚未涵蓋的重點補充進筆記。"
+        pdfs = [path for path, mtype in media
+                if (mtype or "").lower() == "application/pdf" or str(path).lower().endswith(".pdf")]
+        if len(media) == 0 or len(pdfs) == 0:
+            await adapter.send(chat_id, "沒有收到 PDF 附件（請把 PDF 與指令放在同一則訊息）。未做任何修改。")
+            return
+        if len(media) != 1:
+            await adapter.send(chat_id, "第一版一次只處理一個 PDF，請只附上一個 PDF。未做任何修改。")
+            return
+        vault = vault_dir()
+        if vault is None:
+            raise ps.SupplementError("vault_unavailable", "Obsidian vault 未設定。")
+        await adapter.send(chat_id, f"已收到，指定引擎：{label}。開始處理 PDF，完成後回報（不寄信）。")
+        result = await asyncio.to_thread(
+            ps.supplement, vault=vault, data=_data_dir(), job_id=job_id, instruction=instruction,
+            pdf_path=pdfs[0], allowed_dir=_attachment_dir(), run_engine=globals()[runner_name],
+            engine_label=label, identity=identity)
+        pdf = result.pdf
+        lines = [
+            "PDF 補充" + ("完成" if result.status == "updated" else "完成，但沒有變更"),
+            f"目標筆記：{result.note}",
+            f"引擎：{result.engine_label}（呼叫 {result.engine_calls} 次）",
+            f"PDF：共 {pdf.pages} 頁；已讀取文字 {len(pdf.ok_pages)} 頁（第 {ps.compress_pages(pdf.ok_pages)} 頁）"
+            + (f"；無可擷取文字 {len(pdf.empty_pages)} 頁（第 {ps.compress_pages(pdf.empty_pages)} 頁，未讀取）"
+               if pdf.empty_pages else "") + ("；PDF 有加密但可開啟" if pdf.encrypted else ""),
+        ]
+        if result.status == "updated":
+            lines.append(f"變更：約 {result.lines_added} 行新增、{result.lines_removed} 行刪除；已完整備份 Medicine，可用 #筆記復原 撤銷。")
+        lines.append("郵件：未寄出（此功能不寄信）。")
+        if result.summary:
+            lines += ["", "摘要：", result.summary]
+        _audit(f"supplement_{result.status} engine={engine} pages={pdf.pages} ok={len(pdf.ok_pages)} "
+               f"empty={len(pdf.empty_pages)} calls={result.engine_calls}")
+        for chunk in plan_messages("\n".join(lines)):
+            await adapter.send(chat_id, chunk)
+    except Exception as exc:
+        code = getattr(exc, "code", type(exc).__name__)
+        _audit(f"supplement_failed engine={engine} code={code}")
+        message = getattr(exc, "message", "") or "PDF 補充流程發生未預期錯誤。"
+        await adapter.send(chat_id, f"PDF 補充失敗（{label}）：{message}\n筆記未修改，未寄信。")
 
 
 def register(ctx) -> None:

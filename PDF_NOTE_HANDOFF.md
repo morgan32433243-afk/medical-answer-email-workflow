@@ -1,6 +1,6 @@
 # PDF 補充既有醫學筆記：開發交接
 
-更新日期：2026-12-05（Asia/Taipei）。此功能目前只有規劃，**尚未實作或部署**。使用者要改由 Claude Code 繼續開發；開始前讀取 AGENTS.md、HANDOFF.md、TODO.md 及 README.md，遵守其權限及測試規則。
+更新日期：2026-12-05（Asia/Taipei）。**v0.9.0 已實作、已測試、尚未部署。** 實作狀態見文末「實作紀錄」；以下原始規劃保留供對照。
 
 ## 使用者目標
 
@@ -39,3 +39,37 @@
 - 計畫中稱「模型名稱」不等於可驗證提供者服務內部精確執行模型；只報告實際可觀察、可證明的資訊。
 - 使用者先前希望網站以 Obsidian 為基礎、手機可讀，並為三年後台灣內科專科考試建立系統化分類；網站仍在構想，這次優先 PDF 到既有筆記流程。
 - 不要把使用者的同意擴大為公開 PDF、全文、病人資料或修改其他專案的授權。
+
+## 實作紀錄（2026-12-05，Claude Code）
+
+### Hermes 附件調查（唯讀）
+- Discord adapter（`~/.hermes/hermes-agent/plugins/platforms/discord/adapter.py`）在建立 event 前就把 PDF 下載到 `~/.hermes/cache/documents/doc_<uuid12>_<檔名>`，`event.media_urls` 是本機路徑、`event.media_types` 為 `application/pdf`；`pre_gateway_dispatch` 在此之後才觸發。
+- 上限：`~/.hermes/config.yaml` 的 `max_attachment_bytes: 33554432`；超過時附件被略過，外掛會回報「沒有收到 PDF」。快取 24 小時後清除，因此外掛立即讀取，不另外複製 PDF。
+- DOCUMENT 類型訊息不會被 Discord 文字合併（只合併純文字），所以同一則訊息的文字與 PDF 綁定；PDF 與指令分成兩則訊息時會被拒絕。
+
+### 架構
+- 入口：`claude_plugin_staged.py` 的 `_SUPPLEMENT_RE`（`^[#＃]補充([cg])`，不分大小寫）優先於 `#筆記`、`#c`／`#g`；沿用授權檢查與 `claude_claims/` 防重送，背景執行 `_run_supplement_dispatch`。
+- 引擎：`_claude_run`／`_codex_run` 是從 `_claude_answer`／`_codex_answer` 抽出的共用執行函式，argv 與 HANDOFF 第 6 節完全相同（未放寬任何權限）。`#補充c` 只用 Claude、`#補充g` 只用 Codex，失敗直接回報，不切換引擎、不交給 Hermes。
+- 引擎**不取得任何檔案工具**：程式只把該篇筆記正文（不含 frontmatter）和 PDF 文字放進 prompt，要求在 `<<<NOTE_BODY>>>…<<<END_NOTE_BODY>>>` 與 `<<<SUMMARY>>>…` 中輸出完整新正文；寫回由程式負責。這比原規劃的「隔離工作副本」更嚴格（引擎看不到其他筆記）。
+- PDF 擷取：`medmail/pdf_extract.py` 由 `/usr/bin/python3 -I` 執行（Hermes venv 沒有 pypdf；pypdf 6.14 在使用者 site-packages，腳本只額外加入該路徑），逐頁回傳狀態，90 秒逾時。可用 `MEDMAIL_PDF_PYTHON` 覆寫 Python 路徑；`MEDMAIL_ATTACHMENT_DIR` 覆寫附件目錄（預設呼叫 Hermes 的 `get_document_cache_dir()`）。
+- 驗證（`medmail/pdf_supplement.py`）：
+  - 附件：非符號連結、位於附件快取內、非空、≤ 25 MB、檔頭含 `%PDF-`；只接受恰好一個附件。
+  - PDF：拒絕加密（空白使用者密碼可開者除外並標示）、損毀、> 80 頁、> 24 萬字、任一頁解析錯誤、無文字頁 > 30% 或完全無文字（尚無 OCR）。少量無文字頁會在回報與 prompt 中列出並禁止宣稱已讀。
+  - 目標：job_id 格式 `^[A-Za-z0-9][A-Za-z0-9_-]{2,80}$`；Medicine 中恰好一篇 `note_type: medical_qa` 且 `job_id` 相符；有符號連結、找不到、重複、frontmatter 異常都停止，且在呼叫引擎之前。
+  - 輸出：標記唯一、正文不含 frontmatter／標記、長度 ≥ 原文 85%、原有所有 URL 保留、至少一個「PDF 第 N 頁」，新增的頁碼必須是實際讀到文字的頁；frontmatter 除新增 `last_pdf_supplement_at/engine/pages` 外完全相同。
+- 長文件：總字數 ≤ 6 萬一次整合；否則按整頁切成 ≤ 4 萬字的段，逐段整理重點（標頁碼），再整合。任一段失敗即整體停止並回報頁碼範圍。
+- 寫回：在 `note_editor._LOCK` 內確認筆記與讀取時完全相同（否則 `concurrent` 停止）→ 完整備份 Medicine（與 `#筆記` 共用 `note_backups/`，保留 20 份）→ 原子寫入 → 寫 `note_last_change.json`，所以 **`#筆記復原` 可撤銷 PDF 補充**。
+- 持久狀態：`data/hermes/pdf_supplements/<sha256>.json`（只有狀態、job_id、引擎、頁數，不含內容）；同一訊息重播被拒。驗證或並發失敗時，草稿存成同目錄的 `.draft.md`（權限 600，不在 vault、不進 Git）。
+- 寄信：第一版**不寄信**（回報中明示）。若之後要支援「並寄信」，需沿用 JobStore 的 pending→submitting→submitted/failed 與禁止盲目重寄。
+- 原醫學問答完成後，Discord 多送兩則訊息：說明＋單獨一則 job_id（手機長按即可複製）。
+
+### 測試
+- `tests/test_pdf_supplement.py`（27 項）：手寫合成 PDF（無病人資料）、實際 pypdf 擷取、加密／損毀／掃描樣／頁數過多／逾時、附件位置與符號連結、唯一目標、SOAP 不可作為目標、輸出驗證、並發修改＋草稿、重播、引擎失敗不 fallback、分段與分段失敗、無變更、與 `#筆記復原` 整合、dispatch 路由／授權／防重送、無附件與多附件、job_id 顯示。
+- 全部：`tests` 69/69、`hermes_plugin/test_plugin.py` 14/14（2026-12-05）。
+- 真實引擎（暫存 vault、合成 3 頁 PDF、不寄信）：Codex 14 秒完成，格式、頁碼、來源保留正確。觀察到模型會在 PDF 引用段落補一句 PDF 未寫的常識（內容正確），頁碼檢查無法偵測這種情形，醫師仍需核對。Claude 路徑尚未做真實測試（先前有使用量上限）。
+
+### 尚待完成／決定
+1. 使用者同意後部署：`cp hermes_plugin/__init__.py hermes_plugin/plugin.yaml hermes_plugin/test_plugin.py ~/.hermes/plugins/medical-answer-export/`，重啟前先確認沒有 `claude -p`／`codex exec` 在執行，重啟後確認外掛 v0.9.0 載入與 Discord 重新連線。
+2. Discord 手機端實測：先發 `#c`／`#g` 取得 job_id，再傳 PDF + `#補充c`／`#補充g`。
+3. 是否加入「並寄信」、掃描 PDF 的 OCR、一次多個 PDF。
+4. 已知限制：引擎仍可上網，網頁內容的提示注入理論上可能影響補充內容（無檔案或 shell 權限）；文字版面複雜（表格、雙欄）的 PDF，pypdf 擷取順序可能錯亂。
