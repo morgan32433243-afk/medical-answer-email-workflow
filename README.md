@@ -134,6 +134,10 @@ Medicine/<編號>-<科別>/<問題摘要>.md
 - 不寄信。驗證失敗時正式筆記不變；草稿存在 `data/hermes/pdf_supplements/`（權限 600，不進 Git）。同一則訊息不會重複執行。
 - 回報包含目標筆記、指定引擎與要求的模型（實際執行模型無法驗證）、PDF 頁數與讀取頁碼、變更行數及摘要。
 
+### 用 Pocket Medicine 補充既有筆記（v0.10.0）
+
+`#補充 <job_id> pocket [指令]`（不附 PDF）會搜尋本機 Pocket Medicine 索引的相關章節（最多 8 頁），**直接更新同一篇筆記**，不建立新筆記。驗證、備份、`#筆記復原`、不寄信等規則與 PDF 補充相同。問答完成訊息會顯示這次 Pocket Medicine 提供了哪些頁或為何沒有結果。
+
 # Pocket Medicine 補充搜尋
 
 醫學問題的 Claude 與 Codex 路徑可使用本機 Pocket Medicine 第 9 版索引，網路指引與文獻維持主要來源。搜尋錯誤、逾時或未命中不影響既有流程。搜尋結果以 PDF 頁碼標示，須核對原書，中文字詞支援有限；搜尋片段可能傳送至所選模型服務。可設定 `MEDMAIL_POCKET_ENABLED=0` 停用。索引存於本機 `data/pocket_medicine/`，不加入 Git。

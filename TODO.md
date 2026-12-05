@@ -1,5 +1,6 @@
 # 待辦清單
 
+- [x] 2026-12-05 v0.10.0 `#補充 <job_id> pocket`（原地更新同一篇）＋ Pocket 搜尋防呆（章節標題定位、排除書末、143 個同義詞、查詢結果記錄與 Discord 顯示、golden 回歸測試）；13:03 部署。
 - [x] 2026-12-05 v0.9.1 簡化 `#補充 <job_id>`（引擎依 job_id 前綴）：commit `da3bb46`，12:46 經使用者同意部署，外掛 0.9.1 載入、Discord 已重新連線。
 - [~] 2026-12-05 PDF 補充唯一筆記：v0.9.0 已實作並通過測試（含暫存 vault 真實 Codex，commit `6c50d83`），2026-12-05 12:25 已部署並確認 Discord 重新連線。待辦：Discord 手機端實測 `#補充c`／`#補充g`；決定是否加入「並寄信」、OCR。詳見 [PDF_NOTE_HANDOFF.md](PDF_NOTE_HANDOFF.md)。
 

@@ -77,8 +77,8 @@ class Env:
         self.pdf = self.cache / "doc_test.pdf"
         self.pdf.write_bytes(make_pdf(list(pages)))
 
-    def run(self, engine, identity="msg-1", job_id="claude-abc123", **kw):
-        return ps.supplement(vault=self.vault, data=self.data, job_id=job_id, instruction="補充處置",
+    def run(self, engine, identity="msg-1", job_id="claude-abc123", instruction="補充處置", **kw):
+        return ps.supplement(vault=self.vault, data=self.data, job_id=job_id, instruction=instruction,
                              pdf_path=self.pdf, allowed_dir=self.cache, run_engine=engine,
                              engine_label="Fake", identity=identity, **kw)
 
@@ -459,3 +459,134 @@ class JobIdDisplayTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def make_pocket_index(path, pages):
+    import sqlite3
+    con = sqlite3.connect(path)
+    con.execute("CREATE VIRTUAL TABLE pages USING fts5(page UNINDEXED, body)")
+    con.executemany("INSERT INTO pages VALUES (?, ?)", pages)
+    con.commit()
+    con.close()
+
+
+POCKET_PAGES = [(100, "unrelated cardiology text"),
+                (304, "ACUTE KIDNEY INJURY\nDefinition: rise in creatinine; prerenal vs intrinsic."),
+                (305, "Workup: urine sodium, FENa, renal ultrasound."),
+                (717, "\n".join(["AFB", "AFL", "AKI", "ALF", "ALL", "ALS", "AML", "ANA", "ARB", "ARDS", "AS",
+                                 "ASA", "ASD", "AST", "AT", "AV", "BUN", "CAD"]) + "\nacute kidney injury")]
+
+
+class PocketSupplementTests(unittest.TestCase):
+    def test_pocket_updates_same_note_with_pocket_pages(self):
+        env = Env()
+        index = env.data.parent / "pocket.sqlite3"
+        make_pocket_index(index, POCKET_PAGES)
+        env.note.write_bytes(NOTE.replace("高血鉀處置".encode(), "急性腎損傷".encode()))
+        prompts = []
+        def engine(prompt):
+            prompts.append(prompt)
+            return engine_output(BODY.replace("Original content.", "Original content.\n\n- FENa（PDF 第 305 頁）"))
+        result = env.run(engine, pocket_index=index)
+        self.assertEqual(result.status, "updated")
+        self.assertEqual(result.pdf.source, "pocket")
+        self.assertEqual(result.pdf.ok_pages[0], 304)
+        self.assertNotIn(717, result.pdf.ok_pages)
+        self.assertIn("Pocket Medicine 第 9 版", prompts[0])
+        self.assertIn("[PDF 第 304 頁]", prompts[0])
+        notes = list((env.vault / "Medicine").rglob("*.md"))
+        self.assertEqual(len(notes), 1)  # same note, no new note
+        text = env.note.read_text(encoding="utf-8")
+        self.assertIn('last_pdf_supplement_source: "Pocket Medicine 第 9 版"', text)
+        self.assertIn("FENa（PDF 第 305 頁）", text)
+        self.assertEqual(note_editor.undo(env.vault, env.data), ["4-Nephrology/高血鉀.md"])
+
+    def test_pocket_citation_outside_provided_pages_rejected(self):
+        env = Env()
+        index = env.data.parent / "pocket.sqlite3"
+        make_pocket_index(index, POCKET_PAGES)
+        env.note.write_bytes(NOTE.replace("高血鉀處置".encode(), "急性腎損傷".encode()))
+        with self.assertRaises(ps.SupplementError) as ctx:
+            env.run(lambda p: engine_output(GOOD_BODY.replace("PDF 第 1 頁", "PDF 第 100 頁")), pocket_index=index)
+        self.assertEqual(ctx.exception.code, "bad_citation")
+
+    def test_pocket_no_terms_and_no_hits(self):
+        env = Env()
+        index = env.data.parent / "pocket.sqlite3"
+        make_pocket_index(index, POCKET_PAGES)
+        env.note.write_bytes(NOTE.replace("高血鉀處置".encode(), "某罕見主題".encode()))
+        with self.assertRaises(ps.SupplementError) as ctx:
+            env.run(lambda p: self.fail("engine must not run"), pocket_index=index)
+        self.assertEqual(ctx.exception.code, "pocket_no_terms")
+        self.assertIn("英文病名", ctx.exception.message)
+        with self.assertRaises(ps.SupplementError) as ctx:
+            env.run(lambda p: self.fail("engine must not run"), identity="m2", pocket_index=index,
+                    instruction="zzzunknownterm")
+        self.assertEqual(ctx.exception.code, "pocket_no_hits")
+
+    def test_pocket_missing_index(self):
+        env = Env()
+        with self.assertRaises(ps.SupplementError) as ctx:
+            env.run(lambda p: self.fail("engine must not run"), pocket_index=env.data.parent / "absent.sqlite3")
+        self.assertEqual(ctx.exception.code, "pocket_unavailable")
+
+
+class PocketDispatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pocket_keyword_dispatch(self):
+        env = Env()
+        root = env.data.parent / "root"
+        (root / "data" / "pocket_medicine").mkdir(parents=True)
+        make_pocket_index(root / "data" / "pocket_medicine" / "pages.sqlite3", POCKET_PAGES)
+        env.note.write_bytes(NOTE.replace("高血鉀處置".encode(), "急性腎損傷".encode()))
+        env_vars = {"MEDMAIL_DATA_DIR": str(env.data), "MEDMAIL_OBSIDIAN_VAULT": str(env.vault),
+                    "MEDMAIL_WORKFLOW_ROOT": str(root)}
+        body = BODY.replace("Original content.", "Original content.\n\n- FENa（PDF 第 305 頁）")
+        with patch.dict(os.environ, env_vars), \
+                patch.object(plugin, "_workflow_root", return_value=Path.cwd()), \
+                patch.object(plugin, "_claude_run", return_value=engine_output(body)) as claude:
+            adapter = Adapter()
+            await plugin._run_supplement_dispatch(adapter, "t", None, "claude-abc123 Pocket 加入檢查", [], "pk1")
+            claude.assert_called_once()
+            self.assertIn("加入檢查", claude.call_args.args[0])
+            await plugin._run_supplement_dispatch(adapter, "t", None, "claude-abc123 pocket",
+                                                  [(str(env.pdf), "application/pdf")], "pk2")
+        text = "\n".join(adapter.messages)
+        self.assertIn("Pocket Medicine 補充完成（已更新原筆記，未建立新筆記）", text)
+        self.assertIn("搜尋詞：acute kidney injury", text)
+        self.assertIn("pocket 模式不使用附件", adapter.messages[-1])
+
+
+class PocketStatusTests(unittest.TestCase):
+    def test_lookup_outcomes_are_recorded(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MEDMAIL_DATA_DIR": d, "MEDMAIL_POCKET_ENABLED": "1"}):
+            with patch.object(plugin, "_pocket_index", return_value=Path(d) / "absent"):
+                plugin._pocket_context("q1")
+            self.assertEqual(plugin._POCKET_STATUS.pop("q1"), "本機索引不存在")
+            index = Path(d) / "idx"
+            index.touch()
+            cases = {
+                "q2": (json.dumps({"terms": [], "matches": []}), "沒有可搜尋的詞"),
+                "q3": (json.dumps({"terms": ["x"], "matches": []}), "沒有找到相關頁面"),
+                "q4": (json.dumps({"terms": ["x"], "matches": [{"page": 304, "text": "t"}]}), "PDF 第 304 頁"),
+            }
+            with patch.object(plugin, "_pocket_index", return_value=index):
+                for q, (out, expected) in cases.items():
+                    with patch.object(plugin.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, out)):
+                        plugin._pocket_context(q)
+                    self.assertIn(expected, plugin._POCKET_STATUS.pop(q))
+                with patch.object(plugin.subprocess, "run", side_effect=subprocess.TimeoutExpired("x", 5)):
+                    plugin._pocket_context("q5")
+                self.assertEqual(plugin._POCKET_STATUS.pop("q5"), "搜尋逾時")
+            log = (Path(d) / "logs" / "plugin.log").read_text()
+            self.assertIn("pocket_lookup result=hit pages=304", log)
+            self.assertIn("pocket_lookup result=no_terms", log)
+
+    def test_status_shown_after_answer(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MEDMAIL_DATA_DIR": d, "MEDMAIL_AUTO_SEND": "0", "MEDMAIL_OBSIDIAN_VAULT": "off"}):
+            adapter = Adapter()
+            def answer(question):
+                plugin._pocket_status(question, "提供 PDF 第 304 頁片段", "result=hit pages=304")
+                return "ANSWER"
+            with patch.object(plugin, "_claude_answer", side_effect=answer):
+                asyncio.run(plugin._run_claude_dispatch(adapter, "chat", "#c 急性腎損傷", "c" * 64))
+            self.assertTrue(any("Pocket Medicine：提供 PDF 第 304 頁片段" in m for m in adapter.messages))

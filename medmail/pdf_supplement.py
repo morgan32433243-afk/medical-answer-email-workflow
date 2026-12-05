@@ -44,7 +44,9 @@ _URL_RE = re.compile(r"https?://[^\s)\]>\"'<]+")
 _CITATION_RE = re.compile(r"PDF\s*第\s*(\d+)\s*(?:[–\-~～至到]\s*(\d+)\s*)?頁")
 _BODY_RE = re.compile(r"<<<NOTE_BODY>>>\n?(.*?)\n?<<<END_NOTE_BODY>>>", re.S)
 _SUMMARY_RE = re.compile(r"<<<SUMMARY>>>\n?(.*?)\n?<<<END_SUMMARY>>>", re.S)
-_SUPPLEMENT_KEYS = ("last_pdf_supplement_at", "last_pdf_supplement_engine", "last_pdf_supplement_pages")
+_SUPPLEMENT_KEYS = ("last_pdf_supplement_at", "last_pdf_supplement_engine", "last_pdf_supplement_pages",
+                    "last_pdf_supplement_source")
+POCKET_NAME = "Pocket Medicine 第 9 版"
 
 
 class SupplementError(Exception):
@@ -64,6 +66,8 @@ class PdfText:
     empty_pages: list[int]
     texts: dict[int, str] = field(repr=False)
     sha256: str = ""
+    source: str = "pdf"  # "pdf" (user upload) or "pocket" (local Pocket Medicine index)
+    terms: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -183,6 +187,23 @@ def _pages_block(pdf: PdfText, pages: list[int]) -> str:
     return "\n\n".join(f"[PDF 第 {p} 頁]\n{pdf.texts[p]}" for p in pages)
 
 
+def pocket_pages(index: Path, query: str) -> PdfText:
+    """Chapter pages from the private Pocket Medicine index, as a PdfText."""
+    from medmail.pocket_search import chapter_pages
+    if not Path(index).is_file():
+        raise SupplementError("pocket_unavailable", "本機沒有 Pocket Medicine 索引，無法補充。")
+    words, pages = chapter_pages(index, query)
+    if not words:
+        raise SupplementError("pocket_no_terms",
+                              "無法從筆記主題或指令產生 Pocket Medicine 搜尋詞（中文同義詞表沒有這個主題）。"
+                              "請在指令中加上英文病名，例如：#補充 <job_id> pocket acute kidney injury")
+    if not pages:
+        raise SupplementError("pocket_no_hits", "Pocket Medicine 找不到相關頁面（搜尋詞：" + "、".join(words) + "）。")
+    numbers = [p["page"] for p in pages]
+    return PdfText(pages=len(numbers), encrypted=False, ok_pages=numbers, empty_pages=[],
+                   texts={p["page"]: p["text"] for p in pages}, source="pocket", terms=words)
+
+
 # ------------------------------------------------------------------------ target
 
 def find_target(vault: Path, job_id: str) -> tuple[str, bytes]:
@@ -255,16 +276,24 @@ def _map_prompt(question: str, instruction: str, pdf: PdfText, pages: list[int],
 def _final_prompt(question: str, instruction: str, body: str, pdf: PdfText, material: str, staged: bool) -> str:
     kind = "各段 PDF 重點整理（由前一步逐段閱讀產生，頁碼已標註）" if staged else "PDF 擷取文字"
     empty = f"\nPDF 第 {compress_pages(pdf.empty_pages)} 頁沒有可擷取的文字（可能是圖片或表格影像），內容未讀取；不要宣稱讀過這些頁。" if pdf.empty_pages else ""
+    if pdf.source == "pocket":
+        scope = (f"PDF 來源：{POCKET_NAME}（本機索引）中與主題相關的章節，提供的頁面：第 {compress_pages(pdf.ok_pages)} 頁"
+                 "（PDF 頁碼，不是印刷頁碼）。頁面可能包含相鄰的其他主題，與本筆記無關的內容請忽略。")
+        reference = f"加入「{POCKET_NAME}，PDF 第 N–M 頁」（列出實際引用的頁碼）"
+    else:
+        scope = f"PDF 共 {pdf.pages} 頁，已讀取文字的頁面：第 {compress_pages(pdf.ok_pages)} 頁。{empty}"
+        reference = ("加入 PDF 來源：只寫可從文字確認的書名、版本、章節或年份；"
+                     "無法確認時寫「使用者提供的 PDF（書名／版本未能確認）」")
     return f"""你是醫學筆記編輯助手。請依使用者指令，用下方 PDF 內容補充這篇既有的醫學學習筆記，輸出完整的新版筆記正文。
 
 筆記主題：{question}
 使用者指令：{instruction}
-PDF 共 {pdf.pages} 頁，已讀取文字的頁面：第 {compress_pages(pdf.ok_pages)} 頁。{empty}
+{scope}
 
 編輯要求：
 - 以補充與局部修改為主，保留原筆記的重要內容、結構、既有網路指引與所有原有網址及參考來源，不可刪除原有參考來源。
 - 把 PDF 中與主題相關、原筆記沒有或可以補強的重點，整合到適當段落，並標註 PDF 頁碼；避免重複既有內容。
-- 在「參考指引與資料來源」段落（若沒有則在文末新增）加入 PDF 來源：只寫可從文字確認的書名、版本、章節或年份；無法確認時寫「使用者提供的 PDF（書名／版本未能確認）」。
+- 在「參考指引與資料來源」段落（若沒有則在文末新增）{reference}。
 - 預設不要上網搜尋：筆記中的指引與來源已在建立筆記時查證過，請直接以原筆記內容與 PDF 比對。只有使用者指令明確要求查證或搜尋時，才使用網路搜尋。
 - 若 PDF 與原筆記中的指引內容不一致，不要直接取代；並列說明差異、各自來源與年份，不以教科書內容覆蓋原筆記中已查證的指引。
 - 原筆記沒有涵蓋的 PDF 重點，直接整合到適當段落並標註 PDF 頁碼即可，不需要另外加註未經查證之類的說明。
@@ -360,9 +389,10 @@ def _save_draft(path: Path, text: str) -> str:
 
 # ---------------------------------------------------------------------- pipeline
 
-def supplement(*, vault: Path, data: Path, job_id: str, instruction: str, pdf_path: str | Path,
-               allowed_dir: str | Path, run_engine: Callable[[str], str], engine_label: str,
-               identity: str, extract: Callable[[Path], PdfText] | None = None) -> Result:
+def supplement(*, vault: Path, data: Path, job_id: str, instruction: str, pdf_path: str | Path | None = None,
+               allowed_dir: str | Path | None = None, run_engine: Callable[[str], str], engine_label: str,
+               identity: str, extract: Callable[[Path], PdfText] | None = None,
+               pocket_index: Path | None = None) -> Result:
     """Run the whole flow. Raises SupplementError (or another exception) on failure;
     in every failure case the vault is left untouched."""
     vault, data = Path(vault), Path(data)
@@ -375,7 +405,12 @@ def supplement(*, vault: Path, data: Path, job_id: str, instruction: str, pdf_pa
         name, original = find_target(vault, job_id)
         front, body = split_note(original)
         question = str((note_editor._metadata(original) or {}).get("question", ""))[:300]
-        pdf = (extract or extract_pdf)(validate_pdf(pdf_path, allowed_dir))
+        if pocket_index is not None:
+            # Search with the note's topic and the instruction; the topic carries the
+            # Chinese alias, the instruction may add English terms.
+            pdf = pocket_pages(pocket_index, question + "\n" + instruction)
+        else:
+            pdf = (extract or extract_pdf)(validate_pdf(pdf_path, allowed_dir))
         _write_state(state, pages=pdf.pages, ok_pages=len(pdf.ok_pages), empty_pages=len(pdf.empty_pages))
 
         total_chars = sum(len(pdf.texts[p]) for p in pdf.ok_pages)
@@ -414,7 +449,9 @@ def supplement(*, vault: Path, data: Path, job_id: str, instruction: str, pdf_pa
         new_front = _set_frontmatter(front, {
             "last_pdf_supplement_at": datetime.now(timezone.utc).isoformat(),
             "last_pdf_supplement_engine": engine_label,
-            "last_pdf_supplement_pages": f"{len(pdf.ok_pages)}/{pdf.pages}",
+            "last_pdf_supplement_pages": (compress_pages(pdf.ok_pages) if pdf.source == "pocket"
+                                          else f"{len(pdf.ok_pages)}/{pdf.pages}"),
+            "last_pdf_supplement_source": POCKET_NAME if pdf.source == "pocket" else "使用者上傳 PDF",
         })
         updated = ("---\n" + new_front + "---\n" + new_body).encode("utf-8")
         meta = note_editor._metadata(updated)

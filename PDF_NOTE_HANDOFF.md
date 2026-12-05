@@ -84,3 +84,16 @@
 - 事件：使用者輸入 `#補充 codex-…`（少了 c/g）並附上 Harrison 22e 第 321 章 PDF，因外掛只認 `#補充c|g` 而交給 Hermes 一般模型；Hermes 依使用者追問自行改寫 `4-Nephrology/急性腎損傷.md`（12:43:43，新增「八、Harrison 22e 第 321 章補充重點」，未刪內容、frontmatter 與網址完整，但無逐點頁碼，也沒有 `#筆記復原` 紀錄）。修改前版本已手動備份到 `data/hermes/manual_backups/20261205-aki-before-hermes/`。
 - 修改：`#補充 <job_id> [指令]` 不需指定引擎，依 job_id 前綴決定（`codex-` → Codex，其他 → Claude）；`#補充c|g` 仍可強制指定。任何 `#補充` 開頭（含格式錯誤、無 job_id）都由外掛攔截並回覆用法，不再交給 Hermes。回答完成後最後一則訊息改為可直接複製的 `#補充 <job_id>`。
 - 測試：tests 72/72、plugin 14/14。
+
+### 2026-12-05 v0.10.0：`#補充 <job_id> pocket` 與 Pocket 搜尋防呆（13:03 已部署）
+- 用法：`#補充 <job_id> pocket [指令]`（不附 PDF）。依筆記 frontmatter 的 `question` 加指令搜尋本機 Pocket Medicine 索引，取章節頁（≤ 8 頁）交給依 job_id 決定的引擎，**原地更新同一篇筆記**；共用 PDF 補充的所有驗證、備份、`#筆記復原`、防重送，不寄信。附了附件會拒絕。frontmatter 新增 `last_pdf_supplement_source`。
+- 搜尋改進（`medmail/pocket_search.py`）：
+  - `chapter_pages`：優先找全大寫章節標題（如 `ACUTE KIDNEY INJURY`），取標題頁起 5 頁；沒有標題才退回 bm25 排名並補齊小間隙。一般問答的 `search()` 也改用此法（3 段片段）。
+  - 排除縮寫表與索引頁（`is_back_matter`）。
+  - 同義詞由 20 個擴充為 143 個，每個英文詞都以私有索引驗證有命中；多個中文詞重疊時只取最長、最具體者（糖尿病酮酸中毒不再混入糖尿病、酸中毒）。`pocket`、`medicine` 不作為搜尋詞。
+- 防止再次悄悄失敗：
+  - 每次問答在 `plugin.log` 記 `pocket_lookup result=hit pages=…|no_terms|no_hits|timeout|error|no_index|disabled`（不含內容）。
+  - 問答完成訊息顯示「Pocket Medicine：提供 PDF 第 x 頁片段／沒有可搜尋的詞／沒有找到相關頁面／搜尋逾時」。
+  - `tests/test_pocket_golden.py`：以私有索引檢查 12 個常見主題落在正確章節起始頁、143 個同義詞都有命中、書末頁不會被回傳（索引不存在時略過）。之後換版本或重建索引必須跑這組測試。
+- 真實 Codex 測試（急性腎損傷筆記的暫存副本）：192 秒，用 PDF 第 304–308 頁補充，正文 13357→17771 字、原網址全保留、vault 仍 1 篇；並列 Pocket 與原指引的差異，未上網。正式筆記尚未用此功能補充。
+- 測試：tests 83/83（含 golden 3 項，實際在私有索引上執行）、plugin 14/14。
