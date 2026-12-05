@@ -55,7 +55,7 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
 class ClaudeCommandTests(unittest.TestCase):
     def test_only_web_tools_are_enabled_and_guideline_prompt_is_sent(self):
         result = types.SimpleNamespace(returncode=0, stdout="ANSWER")
-        with patch.object(plugin.subprocess, "run", return_value=result) as run:
+        with patch.object(plugin, "_pocket_context", return_value=""), patch.object(plugin.subprocess, "run", return_value=result) as run:
             self.assertEqual(plugin._claude_answer("#醫學 AKI"), "ANSWER")
         argv = run.call_args.args[0]
         self.assertEqual(argv[argv.index("--tools") + 1], "WebSearch,WebFetch")
@@ -102,7 +102,7 @@ class CodexCommandTests(unittest.TestCase):
         def fake_run(argv, **kwargs):
             Path(argv[argv.index("-o") + 1]).write_text("GPT ANSWER", encoding="utf-8")
             return types.SimpleNamespace(returncode=0)
-        with patch.object(plugin.subprocess, "run", side_effect=fake_run) as run:
+        with patch.object(plugin, "_pocket_context", return_value=""), patch.object(plugin.subprocess, "run", side_effect=fake_run) as run:
             self.assertEqual(plugin._codex_answer("#gpt醫學 AKI"), "GPT ANSWER")
         argv = run.call_args.args[0]
         self.assertEqual(argv[1], "exec")
@@ -117,7 +117,7 @@ class CodexCommandTests(unittest.TestCase):
         self.assertNotIn("情境練習", run.call_args.kwargs["input"])
 
     def test_codex_failure_raises(self):
-        with patch.object(plugin.subprocess, "run", return_value=types.SimpleNamespace(returncode=1)):
+        with patch.object(plugin, "_pocket_context", return_value=""), patch.object(plugin.subprocess, "run", return_value=types.SimpleNamespace(returncode=1)):
             with self.assertRaises(RuntimeError):
                 plugin._codex_answer("x")
 
