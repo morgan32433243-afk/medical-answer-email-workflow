@@ -211,3 +211,8 @@ Claude 與 Codex 共用更新後的臨床實戰與台灣內科專科考試版提
 - 下一步：由使用者確認醫院收件；可選擇在 Discord 端實測 `#筆記`／`#筆記復原` 與新版醫學提示詞。上述測試應避免覆蓋近期修改；`#筆記` 限定 medical_qa 工作副本，SOAP 不提供編輯。
 - `#筆記復原` 只針對最近紀錄中的變更，若現有檔案與預期不同會停止；重新整理 19 篇後，較早復原紀錄不保證可直接使用。全量原稿請從上述本機備份查找。
 - 已知限制：無標記醫學追問不帶 thread 上下文；重啟 gateway 會中斷進行中問答；登入失效提示仍泛用。詳見第 10 節與 TODO。
+
+## 17. 下游專案：im-board-curriculum（2026-12-05）
+- `~/im-board-curriculum`（private repo）以 Pocket Medicine 為疾病目錄（308 題），每天 4 題**無頭呼叫本專案**產生筆記：作答 `_claude_answer`／`_codex_answer`、`_ENGINES`、`JobStore`、`_export_obsidian`、寄信 `MacOSMailAdapter`；已有筆記的題目用 `pdf_supplement.supplement`（`_SUPPLEMENT_ENGINES`、`_supplement_engine`）。它在自己的程序內以清單頁碼替換 `_pocket_context` 與 `pdf_supplement.pocket_pages`，**不修改本專案**。
+- 重新命名或改動上述函式簽名會讓課表排程失敗；改動前先跑 `~/im-board-curriculum/tests/`，並告知使用者。
+- 課表 job_id 由主題 id 決定（`claude-`/`codex-` + sha256 前 32 碼），寫入同一個 `data/hermes/` job store 與 Obsidian vault；排程（launchd）尚未啟用，啟用需使用者同意。
