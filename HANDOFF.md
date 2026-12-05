@@ -2,7 +2,7 @@
 
 ## 2026-12-05：PDF 補充筆記交接
 
-已由 Claude Code 實作 v0.9.0「`#補充c|#補充g <job_id> <指令>` + PDF → 指定引擎 → 更新唯一 medical_qa 筆記」（`medmail/pdf_supplement.py`、`medmail/pdf_extract.py`、外掛 `_run_supplement_dispatch`），並在醫學問答完成後另送一則只含 job_id 的訊息。測試 tests 69/69、plugin 14/14 通過；合成 PDF + 暫存 vault 的真實 Codex 測試成功。經使用者同意，2026-12-05 12:25 已部署 v0.9.0 並重啟 gateway（重啟前確認無進行中的 Claude/Codex 工作），外掛載入與 Discord 重新連線已確認；Discord 端到端未測。設計、限制與後續事項見 [PDF_NOTE_HANDOFF.md](PDF_NOTE_HANDOFF.md)。
+已由 Claude Code 實作 v0.9.0「`#補充c|#補充g <job_id> <指令>` + PDF → 指定引擎 → 更新唯一 medical_qa 筆記」（`medmail/pdf_supplement.py`、`medmail/pdf_extract.py`、外掛 `_run_supplement_dispatch`），並在醫學問答完成後另送一則只含 job_id 的訊息。測試 tests 69/69、plugin 14/14 通過；合成 PDF + 暫存 vault 的真實 Codex 與 Claude 測試都成功。經使用者同意，2026-12-05 12:25 已部署 v0.9.0 並重啟 gateway（重啟前確認無進行中的 Claude/Codex 工作），外掛載入與 Discord 重新連線已確認；Discord 端到端未測。設計、限制與後續事項見 [PDF_NOTE_HANDOFF.md](PDF_NOTE_HANDOFF.md)。
 
 ## Pocket Medicine 搜尋（2026-12-05，已部署）
 

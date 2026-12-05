@@ -66,10 +66,10 @@
 ### 測試
 - `tests/test_pdf_supplement.py`（27 項）：手寫合成 PDF（無病人資料）、實際 pypdf 擷取、加密／損毀／掃描樣／頁數過多／逾時、附件位置與符號連結、唯一目標、SOAP 不可作為目標、輸出驗證、並發修改＋草稿、重播、引擎失敗不 fallback、分段與分段失敗、無變更、與 `#筆記復原` 整合、dispatch 路由／授權／防重送、無附件與多附件、job_id 顯示。
 - 全部：`tests` 69/69、`hermes_plugin/test_plugin.py` 14/14（2026-12-05）。
-- 真實引擎（暫存 vault、合成 3 頁 PDF、不寄信）：Codex 14 秒完成，格式、頁碼、來源保留正確。觀察到模型會在 PDF 引用段落補一句 PDF 未寫的常識（內容正確），頁碼檢查無法偵測這種情形，醫師仍需核對。Claude 路徑尚未做真實測試（先前有使用量上限）。
+- 真實引擎（暫存 vault、合成 3 頁 PDF、不寄信）：Codex 14 秒完成，格式、頁碼、來源保留正確。觀察到模型會在 PDF 引用段落補一句 PDF 未寫的常識（內容正確），頁碼檢查無法偵測這種情形，醫師仍需核對。Claude 路徑（2026-12-05 同一份合成 PDF）46 秒、1 次呼叫完成：格式、頁碼、原有網址都正確，並主動上網比對，把 PDF 與 UKKA 2026 指引的 calcium gluconate 劑量差異並列，也註明指引數值僅來自搜尋摘要、需核對原文。
 
 ### 尚待完成／決定
 1. ✅ 已於 2026-12-05 12:25 部署。部署方式：`cp hermes_plugin/__init__.py hermes_plugin/plugin.yaml hermes_plugin/test_plugin.py ~/.hermes/plugins/medical-answer-export/`，重啟前先確認沒有 `claude -p`／`codex exec` 在執行，重啟後確認外掛 v0.9.0 載入與 Discord 重新連線。
-2. Discord 手機端實測：先發 `#c`／`#g` 取得 job_id，再傳 PDF + `#補充c`／`#補充g`。
+2. Discord 手機端實測（兩條引擎都已在暫存 vault 真實測試通過）：先發 `#c`／`#g` 取得 job_id，再傳 PDF + `#補充c`／`#補充g`。
 3. 是否加入「並寄信」、掃描 PDF 的 OCR、一次多個 PDF。
 4. 已知限制：引擎仍可上網，網頁內容的提示注入理論上可能影響補充內容（無檔案或 shell 權限）；文字版面複雜（表格、雙欄）的 PDF，pypdf 擷取順序可能錯亂。
