@@ -117,7 +117,7 @@ Medicine/<編號>-<科別>/<問題摘要>.md
 ### Discord 筆記編輯
 
 `#筆記 <指令>` 使用 Claude 在隔離副本編輯 `medical_qa` 筆記，完成後列出檔案變更；`#筆記復原` 還原上一次變更，再執行一次可撤銷復原。操作不寄信。每次編輯前備份 Medicine，預設保留最近 20 份；若目標在編輯後另有變動，復原會停止。SOAP 草稿和其他類型筆記不提供給 Claude 編輯。
-# Pocket Medicine 補充搜尋（待部署）
+# Pocket Medicine 補充搜尋
 
 醫學問題的 Claude 與 Codex 路徑可使用本機 Pocket Medicine 第 9 版索引，網路指引與文獻維持主要來源。搜尋錯誤、逾時或未命中不影響既有流程。搜尋結果以 PDF 頁碼標示，須核對原書，中文字詞支援有限；搜尋片段可能傳送至所選模型服務。可設定 `MEDMAIL_POCKET_ENABLED=0` 停用。索引存於本機 `data/pocket_medicine/`，不加入 Git。
 

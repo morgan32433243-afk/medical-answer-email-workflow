@@ -1,8 +1,8 @@
 # 交班清單：medical-answer-email-workflow
 
-## Pocket Medicine 搜尋（2026-12-05，待部署）
+## Pocket Medicine 搜尋（2026-12-05，已部署）
 
-已建立本機 FTS 索引 `data/pocket_medicine/pages.sqlite3`（不進 Git），來源為 Downloads 的 Pocket Medicine 第 9 版 PDF。Claude/Codex 路徑在回答前，以獨立子程序最多查詢 5 秒；缺少索引、逾時、錯誤或無結果時繼續原流程。最多傳送三段至所選引擎，需依授權確認雲端處理；網路指引與文獻仍為主要來源。索引含書籍文字，應維持私密且不納入備份庫。`MEDMAIL_POCKET_ENABLED=0` 停用。中文同義詞表有限，搜尋不保證命中；數值及頁碼應核對原書。搜尋為 PDF 頁碼而非印刷頁碼。建立索引用系統 Python 的 pypdf；執行查詢不需要 pypdf。正式外掛尚未部署或重啟，部署須確定無進行中工作並依 AGENTS.md 取得同意。
+已建立本機 FTS 索引 `data/pocket_medicine/pages.sqlite3`（不進 Git），來源為 Downloads 的 Pocket Medicine 第 9 版 PDF。Claude/Codex 路徑在回答前，以獨立子程序最多查詢 5 秒；缺少索引、逾時、錯誤或無結果時繼續原流程。最多傳送三段至所選引擎，需依授權確認雲端處理；網路指引與文獻仍為主要來源。索引含書籍文字，應維持私密且不納入備份庫。`MEDMAIL_POCKET_ENABLED=0` 停用。中文同義詞表有限，搜尋不保證命中；數值及頁碼應核對原書。搜尋為 PDF 頁碼而非印刷頁碼。建立索引用系統 Python 的 pypdf；執行查詢不需要 pypdf。經使用者同意，2026-12-05 已部署 v0.8.0 並重啟 gateway，外掛載入及 Discord 重新連線已確認；未做真實問答、郵件或正式 vault 端到端測試。
 
 最後更新：2026-12-03（Asia/Taipei）。最新 commit 請以 `git log -1` 為準。
 本文件為純 Markdown，不依賴任何特定 AI 工具的語法；Claude Code、Codex 或人工都可直接閱讀。
