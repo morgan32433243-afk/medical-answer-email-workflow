@@ -324,6 +324,21 @@ class Adapter:
 
 
 class DispatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_job_id_prefix_selects_codex_without_tag(self):
+        env = Env()
+        env.note.write_bytes(NOTE.replace(b"claude-abc123", b"codex-abc123"))
+        env_vars = {"MEDMAIL_DATA_DIR": str(env.data), "MEDMAIL_OBSIDIAN_VAULT": str(env.vault),
+                    "MEDMAIL_ATTACHMENT_DIR": str(env.cache)}
+        with patch.dict(os.environ, env_vars), \
+                patch.object(ps, "extract_pdf", fake_extract(["x"])), \
+                patch.object(plugin, "_claude_run", side_effect=AssertionError("wrong engine")), \
+                patch.object(plugin, "_codex_run", return_value=engine_output(GOOD_BODY)) as codex:
+            adapter = Adapter()
+            await plugin._run_supplement_dispatch(adapter, "t", None, "codex-abc123",
+                                                  [(str(env.pdf), "application/pdf")], "id-prefix")
+            codex.assert_called_once()
+        self.assertIn("Codex CLI", "\n".join(adapter.messages))
+
     def _event(self, text, mid, media=(), types_=()):
         source = types.SimpleNamespace(platform=types.SimpleNamespace(value="discord"), chat_id="thread")
         return types.SimpleNamespace(source=source, text=text, message_id=mid,
@@ -349,6 +364,25 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
             # "#補充" tags do not trigger other routes; "#c" still goes to Claude.
             self.assertIsNone(plugin._SUPPLEMENT_RE.match("#c 高血鉀"))
             self.assertIsNone(plugin._SUPPLEMENT_RE.match("#補充cx abc"))
+            self.assertIsNone(plugin._SUPPLEMENT_RE.match("#補充說明 abc"))
+
+    async def test_plain_tag_and_malformed_messages_never_reach_hermes(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MEDMAIL_DATA_DIR": d}):
+            adapter = Adapter()
+            with patch.object(plugin, "_run_supplement_dispatch") as run:
+                for i, text in enumerate(("#補充 codex-c921 更新筆記", "#補充", "＃補充 ")):
+                    result = plugin._on_claude_dispatch(self._event(text, f"p{i}"), self._gateway(adapter))
+                    self.assertEqual(result["reason"], "pdf supplement route", text)
+                await asyncio.sleep(0)
+                self.assertIsNone(run.call_args_list[0].args[2])  # engine resolved later from job_id
+                self.assertEqual(run.call_args_list[0].args[3], "codex-c921 更新筆記")
+            await plugin._run_supplement_dispatch(adapter, "t", None, "", [], "help")
+            self.assertIn("#補充 <job_id>", adapter.messages[-1])
+
+    def test_engine_follows_job_id_prefix(self):
+        self.assertEqual(plugin._supplement_engine("codex-abc"), "codex")
+        self.assertEqual(plugin._supplement_engine("claude-abc"), "claude")
+        self.assertEqual(plugin._supplement_engine("hermes-abc"), "claude")
 
     async def test_missing_pdf_and_bad_format(self):
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"MEDMAIL_DATA_DIR": d}):
@@ -419,8 +453,8 @@ class JobIdDisplayTests(unittest.IsolatedAsyncioTestCase):
             adapter = Adapter()
             with patch.object(plugin, "_claude_answer", return_value="ANSWER"):
                 await plugin._run_claude_dispatch(adapter, "chat", "#c test", "b" * 64)
-            self.assertEqual(adapter.messages[-1], "claude-" + "b" * 32)
-            self.assertIn("#補充c", adapter.messages[-2])
+            self.assertEqual(adapter.messages[-1], "#補充 claude-" + "b" * 32)
+            self.assertIn("附上 PDF", adapter.messages[-2])
 
 
 if __name__ == "__main__":

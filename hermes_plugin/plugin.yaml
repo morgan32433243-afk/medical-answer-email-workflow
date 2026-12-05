@@ -1,5 +1,5 @@
 name: medical-answer-export
-version: 0.9.0
+version: 0.9.1
 description: "Route #醫學 to Claude Code and #gpt醫學 to Codex CLI (web-search-enabled, guideline-cited), archive qualifying Discord medical Q&A turns, attach safe HTML, write a specialty-routed Obsidian note, and submit mail only for explicit medmail markers when locally enabled; fail-open and replay-safe."
 author: "local"
 hooks:

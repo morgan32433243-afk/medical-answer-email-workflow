@@ -26,9 +26,11 @@ _EXPLICIT_RE = re.compile(r"(?:^|\s)(?:[#＃]gpt醫學|[#＃]醫學|[#＃]medica
 _SHORT_TAG_RE = re.compile(r"^[#＃][cg](?:\s|$)", re.I)
 _GPT_RE = re.compile(r"^(?:[#＃]gpt醫學|[#＃]g)(?:\s|$)", re.I)
 _NOTE_RE = re.compile(r"^[#＃]筆記(復原)?(?:\s|$)")
-# PDF supplement: "#補充c <job_id> <指令>" (Claude Code) / "#補充g …" (Codex). Engine is
-# fixed by the tag; there is no fallback to another engine or to Hermes.
-_SUPPLEMENT_RE = re.compile(r"^[#＃]補充([cg])(?:\s+|$)", re.I)
+# PDF supplement: "#補充 <job_id> [指令]" picks the engine from the job_id prefix
+# (codex- → Codex, otherwise Claude); "#補充c" / "#補充g" force Claude / Codex. Any
+# "#補充" message is handled here (help text if malformed), never by Hermes, and
+# there is no fallback to another engine.
+_SUPPLEMENT_RE = re.compile(r"^[#＃]補充([cg])?(?=\s|$)", re.I)
 _SENDER_PREFIX_RE = re.compile(r"^\[[^\]\n]{1,80}\]\s*")
 
 # Strong terms are sufficiently clinical to trigger alone. Weak terms require two
@@ -577,7 +579,8 @@ def _on_claude_dispatch(event, gateway, **_):
         media = list(zip(list(getattr(event, "media_urls", None) or []),
                          list(getattr(event, "media_types", None) or []) + [""] * 64))
         asyncio.get_running_loop().create_task(_run_supplement_dispatch(
-            adapter, chat_id, "claude" if supplement_match.group(1).lower() == "c" else "codex",
+            adapter, chat_id,
+            {"c": "claude", "g": "codex"}.get((supplement_match.group(1) or "").lower()),
             question[supplement_match.end():].strip(), media, identity))
         return {"action": "skip", "reason": "pdf supplement route"}
     if note_match:
@@ -653,8 +656,8 @@ async def _run_claude_dispatch(adapter, chat_id: str, question: str, identity: s
             await adapter.send(chat_id, chunk)
         await adapter.send_document(chat_id, str(folder / "report.html"))
         await adapter.send(chat_id, display + " 已完成；郵件狀態：" + status + "（submitted 表示 Mail 已接受，不代表收件端已送達）。")
-        await adapter.send(chat_id, "job_id（補充 PDF 時使用：#補充c 或 #補充g <job_id> 指令，並附上 PDF）：")
-        await adapter.send(chat_id, job_id)
+        await adapter.send(chat_id, "要用 PDF 補充這篇筆記：複製下一則訊息，附上 PDF 後送出（可在後面加指令）。")
+        await adapter.send(chat_id, "#補充 " + job_id)
         _audit(f"{engine}_exported job_id={job_id} mail={status} obsidian={note_status}")
     except Exception as exc:
         _audit(f"{engine}_route_failed type={type(exc).__name__}")
@@ -681,12 +684,16 @@ def _attachment_dir() -> Path:
         return Path.home() / ".hermes" / "cache" / "documents"
 
 
-async def _run_supplement_dispatch(adapter, chat_id: str, engine: str, args: str,
+def _supplement_engine(job_id: str) -> str:
+    """Default engine: the one that wrote the original answer."""
+    return "codex" if job_id.startswith("codex-") else "claude"
+
+
+async def _run_supplement_dispatch(adapter, chat_id: str, engine: str | None, args: str,
                                    media: list, identity: str):
     """PDF → chosen engine → one note. Never falls back to another engine or to Hermes;
     never sends mail; leaves the vault untouched on any failure."""
-    runner_name, label = _SUPPLEMENT_ENGINES[engine]
-    tag = "#補充" + ("c" if engine == "claude" else "g")
+    label = "PDF 補充"
     try:
         root = str(_workflow_root())
         if root not in sys.path:
@@ -698,8 +705,11 @@ async def _run_supplement_dispatch(adapter, chat_id: str, engine: str, args: str
         job_id = parts[0] if parts else ""
         instruction = parts[1].strip() if len(parts) > 1 else ""
         if not job_id or not ps.JOB_ID_RE.match(job_id):
-            await adapter.send(chat_id, f"格式：{tag} <job_id> <指令>，並在同一則訊息附上一個 PDF。")
+            await adapter.send(chat_id, "格式：#補充 <job_id> [指令]，並在同一則訊息附上一個 PDF。"
+                                        "job_id 在醫學回答完成後的最後一則訊息。")
             return
+        engine = engine or _supplement_engine(job_id)
+        runner_name, label = _SUPPLEMENT_ENGINES[engine]
         if not instruction:
             instruction = "把 PDF 中與本筆記主題相關、尚未涵蓋的重點補充進筆記。"
         pdfs = [path for path, mtype in media
