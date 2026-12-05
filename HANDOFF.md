@@ -1,5 +1,9 @@
 # 交班清單：medical-answer-email-workflow
 
+## 2026-12-05：PDF 補充筆記交接
+
+使用者希望改由 Claude Code 繼續規劃及開發「Discord PDF + job_id + 指令 → 指定 Claude Code/Codex → 更新唯一 Obsidian 筆記」。完整需求、現有差異、安全限制及測試順序見 [PDF_NOTE_HANDOFF.md](PDF_NOTE_HANDOFF.md)。目前只完成規劃，未實作。使用者表示文件允許送交 AI 服務。
+
 ## Pocket Medicine 搜尋（2026-12-05，已部署）
 
 已建立本機 FTS 索引 `data/pocket_medicine/pages.sqlite3`（不進 Git），來源為 Downloads 的 Pocket Medicine 第 9 版 PDF。Claude/Codex 路徑在回答前，以獨立子程序最多查詢 5 秒；缺少索引、逾時、錯誤或無結果時繼續原流程。最多傳送三段至所選引擎，需依授權確認雲端處理；網路指引與文獻仍為主要來源。索引含書籍文字，應維持私密且不納入備份庫。`MEDMAIL_POCKET_ENABLED=0` 停用。中文同義詞表有限，搜尋不保證命中；數值及頁碼應核對原書。搜尋為 PDF 頁碼而非印刷頁碼。建立索引用系統 Python 的 pypdf；執行查詢不需要 pypdf。經使用者同意，2026-12-05 已部署 v0.8.0 並重啟 gateway，外掛載入及 Discord 重新連線已確認；未做真實問答、郵件或正式 vault 端到端測試。

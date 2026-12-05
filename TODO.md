@@ -1,5 +1,7 @@
 # 待辦清單
 
+- [ ] 2026-12-05 PDF 補充唯一筆記（規劃，尚未實作）：見 [PDF_NOTE_HANDOFF.md](PDF_NOTE_HANDOFF.md)；由 Claude Code 繼續開發。交接提交以 `git log -1` 為準。
+
 - [~] 2026-12-05 Pocket Medicine 本機搜尋：程式、私有索引與 v0.8.0 已部署，gateway 已重新連線；正式問答端到端驗證待完成。實作 commit `88ded36`。
 
 最後更新：2026-12-03。專案現況與背景見 [`HANDOFF.md`](HANDOFF.md)。
