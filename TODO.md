@@ -1,5 +1,6 @@
 # 待辦清單
 
+- [x] 2026-12-06 Obsidian 顯示：Medicine vault 新增 CSS 片段 `.obsidian/snippets/properties-at-bottom.css`（已在 appearance.json 啟用），屬性在編輯／即時預覽模式移到筆記最後並縮小、閱讀模式縮小。只改顯示，frontmatter 仍在檔首（job_id 查找依賴它），程式不需改。
 - [x] 2026-12-06 模型升級（使用者決定，同題 pm011 心因性休克並排比較後）：`#c`／`#補充`／每日課表 Claude 改 **Opus**；`#g`／`#補充g`／課表 Codex 改 **gpt-6.2-sol＋reasoning medium**（gpt-5.6-sol 已為隱藏 Legacy）。三份外掛同步、gateway 已重啟；`#筆記`（note_editor）維持 sonnet。
 - [x] 2026-12-06 使用說明補充：每日課表筆記依清單科別存放（下游 `im-board-curriculum` `75bd8ce`，原專案程式未改）、進度表每天更新；vault 複本已同步。
 - [x] 2026-12-06 使用說明新增第八節「每日自動學習（Pocket 課表）」，並同步 vault 複本 `Medicine/醫學問答系統使用說明.md`。下游專案 `~/im-board-curriculum` 2026-12-05 啟用 launchd 每天 06:00 四題（見 HANDOFF 第 17 節）。
