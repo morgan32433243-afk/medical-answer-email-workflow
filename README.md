@@ -68,8 +68,8 @@ User-local plugin 位於 `~/.hermes/plugins/medical-answer-export/`。它只處�
 
 | Discord 指令 | 回答引擎 | 上網方式 | 限制 |
 |---|---|---|---|
-| `#c 問題`（或 `#醫學 問題`） | Claude Code（`claude -p --model sonnet`） | Anthropic 原生 WebSearch／WebFetch | 只開放這兩個工具；`--safe-mode`、`--strict-mcp-config`、不保存 session |
-| `#g 問題`（或 `#gpt醫學 問題`） | Codex CLI（`codex exec`，預設 `gpt-5.6-sol`，可用 `MEDMAIL_CODEX_MODEL` 覆寫） | OpenAI 原生 `web_search="live"` | `--ignore-user-config`、read-only sandbox、`--ephemeral`；停用 shell、unified_exec、apps、plugins、browser、computer use、multi-agent、hooks |
+| `#c 問題`（或 `#醫學 問題`） | Claude Code（`claude -p --model opus`，可用 `MEDMAIL_CLAUDE_MODEL` 覆寫） | Anthropic 原生 WebSearch／WebFetch | 只開放這兩個工具；`--safe-mode`、`--strict-mcp-config`、不保存 session |
+| `#g 問題`（或 `#gpt醫學 問題`） | Codex CLI（`codex exec`，預設 `gpt-6.2-sol`＋`model_reasoning_effort="medium"`，可用 `MEDMAIL_CODEX_MODEL`／`MEDMAIL_CODEX_REASONING` 覆寫） | OpenAI 原生 `web_search="live"` | `--ignore-user-config`、read-only sandbox、`--ephemeral`；停用 shell、unified_exec、apps、plugins、browser、computer use、multi-agent、hooks |
 
 短標籤 `#c`／`#g`（v0.6.0）只在訊息開頭有效、不分大小寫，也接受中文鍵盤的全形 `＃`；效果與舊標籤完全相同（含寄信）。舊標籤也接受全形 `＃`。
 

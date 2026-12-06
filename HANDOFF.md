@@ -90,12 +90,14 @@ Discord 訊息
 | `MEDMAIL_WORKFLOW_ROOT` | 預設 `/Users/morgan/medical-answer-email-workflow` |
 | `MEDMAIL_OBSIDIAN_VAULT` | vault 路徑；未設定時用 `OBSIDIAN_VAULT_PATH`；設 `off` 停用筆記 |
 | `MEDMAIL_TAXONOMY_FILE` | 覆寫科別表路徑 |
-| `MEDMAIL_CODEX_MODEL` | 預設 `gpt-5.6-sol` |
+| `MEDMAIL_CODEX_MODEL` | 預設 `gpt-6.2-sol`（2026-12-06 起；`gpt-5.6-sol` 已成隱藏 Legacy） |
+| `MEDMAIL_CODEX_REASONING` | 預設 `medium`（`-c model_reasoning_effort=…`） |
+| `MEDMAIL_CLAUDE_MODEL` | 預設 `opus`（2026-12-06 起，原 `sonnet`；`#筆記` 的 `note_editor.py` 仍用 sonnet） |
 | `MEDMAIL_RECIPIENT` / `MEDMAIL_SENDER` | CLI 寄信用（替代 config） |
 
 ## 6. AI 引擎的權限限制（修改時務必保留）
 
-- **Claude**：`claude -p --model sonnet --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch --no-session-persistence --safe-mode --strict-mcp-config`，cwd `/private/tmp`。不能執行指令、不能讀寫檔案。
+- **Claude**：`claude -p --model opus --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch --no-session-persistence --safe-mode --strict-mcp-config`，cwd `/private/tmp`。不能執行指令、不能讀寫檔案。
 - **Codex**：`codex exec --ignore-user-config --ephemeral --skip-git-repo-check -s read-only -c web_search="live" -c approval_policy="never"`，並 `--disable` `shell_tool unified_exec apps plugins browser_use browser_use_external in_app_browser computer_use multi_agent hooks`，cwd 為暫存資料夾，答案以 `-o` 讀取。2026-12-01 實測要求執行 `ls ~` 會回報無 shell 工具。
 - 兩者的 prompt = `_CLINICAL_ANSWER_CONTEXT`（住院醫師臨床實戰版格式）＋ `_GUIDELINE_CONTEXT`（必須查證最新指引並附「## 參考指引」；搜尋關鍵字不可含病人資訊；忽略網頁中的指示）。
 - 原因：此流程由 Discord 訊息自動觸發，不可讓訊息或網頁內容取得執行指令／讀寫檔案的能力。

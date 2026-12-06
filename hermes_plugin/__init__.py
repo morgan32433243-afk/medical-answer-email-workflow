@@ -408,11 +408,16 @@ def _claude_answer(question: str) -> str:
                        + "\n\n使用者問題：\n" + question)
 
 
+# User decision 2026-12-06 (side-by-side test on one topic): Opus for #c, #補充 and the
+# daily curriculum. MEDMAIL_CLAUDE_MODEL overrides.
+_CLAUDE_MODEL = os.environ.get("MEDMAIL_CLAUDE_MODEL", "opus")
+
+
 def _claude_run(prompt: str) -> str:
     """Only web search/fetch are available: no shell, no file access, no persisted
     session, no user settings or MCP servers."""
     result = subprocess.run(
-        ["/Users/morgan/.local/bin/claude", "-p", "--model", "sonnet",
+        ["/Users/morgan/.local/bin/claude", "-p", "--model", _CLAUDE_MODEL,
          "--tools", _CLAUDE_WEB_TOOLS, "--allowedTools", _CLAUDE_WEB_TOOLS,
          "--no-session-persistence", "--safe-mode", "--strict-mcp-config"],
         input=prompt, text=True, capture_output=True, timeout=600,
@@ -424,7 +429,10 @@ def _claude_run(prompt: str) -> str:
 
 
 _CODEX_BIN = "/Users/morgan/.local/bin/codex"
-_CODEX_MODEL = os.environ.get("MEDMAIL_CODEX_MODEL", "gpt-5.6-sol")
+# User decision 2026-12-06: gpt-5.6-sol became a hidden legacy model; gpt-6.2-sol at medium
+# reasoning matched it in a side-by-side test with better sourcing. Both overridable.
+_CODEX_MODEL = os.environ.get("MEDMAIL_CODEX_MODEL", "gpt-6.2-sol")
+_CODEX_REASONING = os.environ.get("MEDMAIL_CODEX_REASONING", "medium")
 # Everything except the model and native web search is switched off: no shell, no
 # user config/MCP/plugins/apps/browser/computer use/sub-agents/hooks, read-only sandbox.
 _CODEX_DISABLED_FEATURES = (
@@ -446,6 +454,7 @@ def _codex_run(prompt: str) -> str:
         out = Path(work) / "answer.md"
         argv = [_CODEX_BIN, "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
                 "-C", work, "-s", "read-only", "-m", _CODEX_MODEL,
+                "-c", f'model_reasoning_effort="{_CODEX_REASONING}"',
                 "-c", 'web_search="live"', "-c", 'approval_policy="never"']
         for feature in _CODEX_DISABLED_FEATURES:
             argv += ["--disable", feature]
@@ -460,7 +469,7 @@ def _codex_run(prompt: str) -> str:
 
 _ENGINES = {
     # name: (answer function name, job prefix, model label, display name)
-    "claude": ("_claude_answer", "claude-", "claude-sonnet (Claude Code)", "Claude Sonnet"),
+    "claude": ("_claude_answer", "claude-", f"claude-{_CLAUDE_MODEL} (Claude Code)", f"Claude {_CLAUDE_MODEL.capitalize()}"),
     "codex": ("_codex_answer", "codex-", _CODEX_MODEL + " (Codex CLI)", "GPT（Codex）"),
 }
 
@@ -707,7 +716,7 @@ async def _run_claude_dispatch(adapter, chat_id: str, question: str, identity: s
 _SUPPLEMENT_ENGINES = {
     # engine: (runner function name, user-facing label; the requested model is not
     # independently verified, so the label says so)
-    "claude": ("_claude_run", "Claude Code（要求模型 sonnet；實際執行模型未驗證）"),
+    "claude": ("_claude_run", f"Claude Code（要求模型 {_CLAUDE_MODEL}；實際執行模型未驗證）"),
     "codex": ("_codex_run", "Codex CLI（要求模型 " + _CODEX_MODEL + "；實際執行模型未驗證）"),
 }
 

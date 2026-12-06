@@ -107,7 +107,8 @@ class CodexCommandTests(unittest.TestCase):
         argv = run.call_args.args[0]
         self.assertEqual(argv[1], "exec")
         self.assertEqual(argv[argv.index("-s") + 1], "read-only")
-        for flag in ("--ignore-user-config", "--ephemeral", 'web_search="live"', 'approval_policy="never"'):
+        for flag in ("--ignore-user-config", "--ephemeral", 'web_search="live"', 'approval_policy="never"',
+                     'model_reasoning_effort="medium"', "gpt-6.2-sol"):
             self.assertIn(flag, argv)
         disabled = {argv[i + 1] for i, a in enumerate(argv) if a == "--disable"}
         self.assertTrue({"shell_tool", "unified_exec", "plugins", "computer_use", "browser_use"} <= disabled)
