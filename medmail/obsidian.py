@@ -21,7 +21,7 @@ UNMAPPED_FOLDER = "Medicine/Unmapped_Clinical_Domain"
 NOTE_TYPE = "medical_qa"
 _TAIPEI = timezone(timedelta(hours=8))
 _MARKER_RE = re.compile(
-    r"^\s*[#＃][cg](?=\s|$)"
+    r"^\s*[#＃][cg](?=\s|$|[\u3400-\u9fff0-9]|(?-i:[A-Z]))"
     r"|(?:^|\s)(?:[#＃]gpt醫學|[#＃]醫學|[#＃]medical|/medmail|\[medmail\])(?=\s|$)", re.I)
 _UNSAFE_RE = re.compile(r'[\\/:*?"<>|#^\[\]{}\x00-\x1f]+')
 _ANSWER_SCAN_CHARS = 4000

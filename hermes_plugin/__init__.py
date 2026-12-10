@@ -23,8 +23,8 @@ _DEFAULT_WORKFLOW_ROOT = Path("/Users/morgan/medical-answer-email-workflow")
 # Explicit markers (mail-enabled). Full-width ＃ from Chinese keyboards is accepted.
 _EXPLICIT_RE = re.compile(r"(?:^|\s)(?:[#＃]gpt醫學|[#＃]醫學|[#＃]medical|/medmail|\[medmail\])(?:\s|$)", re.I)
 # Short tags, only at the very start: #c → Claude, #g → Codex/GPT.
-_SHORT_TAG_RE = re.compile(r"^[#＃][cg](?:\s|$)", re.I)
-_GPT_RE = re.compile(r"^(?:[#＃]gpt醫學|[#＃]g)(?:\s|$)", re.I)
+_SHORT_TAG_RE = re.compile(r"^[#＃][cg](?=\s|$|[\u3400-\u9fff0-9]|(?-i:[A-Z]))", re.I)
+_GPT_RE = re.compile(r"^(?:[#＃]gpt醫學(?=\s|$)|[#＃]g(?=\s|$|[\u3400-\u9fff0-9]|(?-i:[A-Z])))", re.I)
 _NOTE_RE = re.compile(r"^[#＃]筆記(復原)?(?:\s|$)")
 # PDF supplement: "#補充 <job_id> [指令]" picks the engine from the job_id prefix
 # (codex- → Codex, otherwise Claude); "#補充c" / "#補充g" force Claude / Codex. Any
@@ -97,6 +97,8 @@ _CLINICAL_ANSWER_CONTEXT = """以下是本次醫學問題的回答規格。請�
 ### 2. 診斷標準或判讀方式
 依適用性整理：疾病定義及診斷條件；關鍵症狀、理學檢查與檢驗線索；常用診斷標準、分類、分期或風險分層；必要的檢查、判讀順序，以及檢查結果的限制。重要數值須附單位、適用族群與必要前提。
 
+疾病主題請提供可操作的診斷流程：何時懷疑、初步檢查、支持或反對診斷的結果、何時需要確認性檢查及其限制，並按實際適用性說明病因、嚴重度、分期或併發症的評估。區分診斷標準、分類標準與風險評分，不把分類或評分誤當成單獨確診依據；若證據不足，指出缺少的關鍵資料。
+
 ### 3. Differential diagnosis
 - 列出相關且值得考慮的鑑別診斷。
 - 優先說明會改變立即處置、需要排除的危險診斷，以及臨床上常見的原因。
@@ -136,6 +138,13 @@ _CLINICAL_ANSWER_CONTEXT = """以下是本次醫學問題的回答規格。請�
 
 ### 抗生素
 依問題需要納入：感染部位與可能病原菌；社區或院內感染的背景；MRSA、Pseudomonas、ESBL、CRE 等涵蓋需求；檢體採集、培養與抗生素給藥的時間順序；經驗性治療、培養結果後調整及 de-escalation；腎功能調整、療程與監測。指出需參考當地抗藥性資料及院內規範的情況。
+
+### 疾病診斷的病歷寫法
+疾病主題的完整回答加入「### 病歷診斷寫法」，提供自然、精簡、可直接改寫的英文 diagnosis wording，並附繁體中文說明：
+- 先給基本診斷，再依該疾病實際相關性提供帶有部位、急慢性、病因、嚴重度或分期、併發症及目前狀態等修飾語的句型；不必強塞不適用的欄位。
+- 提供 2–3 個有臨床意義的範例，涵蓋相關的不同情境；以 [ ] 標示需填入的資訊，不將範例當成使用者病人的事實。
+- 區分已確診、疑似及病因待釐清的措辭；資料不足時保留不確定性，不臆造病原菌、病因、嚴重度、分期或併發症，也不把鑑別診斷寫成確診。
+- 若使用者提供病人資料，先依已知事實產生可用寫法，另列會影響措辭的缺漏；不要加入病人識別資訊。若僅要求短答或一句英文，遵守使用者指定的長度，不強制展開本節。
 
 ### 醫學英文
 - 使用自然、精確的病歷英文，避免逐字翻譯。

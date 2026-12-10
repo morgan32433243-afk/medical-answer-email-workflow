@@ -161,7 +161,7 @@ class AutoDetectedRouteTests(unittest.IsolatedAsyncioTestCase):
 
 class ShortTagTests(unittest.TestCase):
     def test_short_tags_pick_engine_and_count_as_explicit(self):
-        for text, gpt in (("#c 低血鈉", False), ("#C 低血鈉", False), ("＃c 低血鈉", False),
+        for text, gpt in (("#c 低血鈉", False), ("#c低血鈉", False), ("#cAKI", False), ("#g低血鈉", True), ("#gAKI", True), ("#C 低血鈉", False), ("＃c 低血鈉", False),
                           ("#g 低血鈉", True), ("#G 低血鈉", True), ("＃g 低血鈉", True),
                           ("＃醫學 低血鈉", False), ("#gpt醫學 低血鈉", True), ("#醫學 低血鈉", False)):
             self.assertTrue(plugin._is_explicit_medmail(text), text)
@@ -174,6 +174,7 @@ class ShortTagTests(unittest.TestCase):
     def test_obsidian_strips_short_tags(self):
         from medmail import obsidian
         self.assertEqual(obsidian.topic_from_question("#g 低血鈉處置"), "低血鈉處置")
+        self.assertEqual(obsidian.topic_from_question("#c低血鈉處置"), "低血鈉處置")
         self.assertEqual(obsidian.topic_from_question("＃c 低血鈉 處置"), "低血鈉-處置")
         self.assertEqual(obsidian.topic_from_question("#cardiology 心衰竭"), "cardiology-心衰竭")
 
@@ -185,8 +186,8 @@ class ShortTagDispatchTests(unittest.IsolatedAsyncioTestCase):
             gateway = types.SimpleNamespace(_is_user_authorized=lambda s: True, adapters=types.SimpleNamespace(get=lambda k: adapter))
             source = types.SimpleNamespace(platform=types.SimpleNamespace(value="discord"), chat_id="chat")
             with patch.object(plugin, "_run_claude_dispatch") as run, patch.object(plugin.asyncio, "get_running_loop") as loop:
-                r1 = plugin._on_claude_dispatch(types.SimpleNamespace(source=source, text="#c 低血鈉", message_id="1"), gateway)
-                r2 = plugin._on_claude_dispatch(types.SimpleNamespace(source=source, text="＃g 低血鈉", message_id="2"), gateway)
+                r1 = plugin._on_claude_dispatch(types.SimpleNamespace(source=source, text="#c低血鈉", message_id="1"), gateway)
+                r2 = plugin._on_claude_dispatch(types.SimpleNamespace(source=source, text="＃g低血鈉", message_id="2"), gateway)
             self.assertEqual(r1["reason"], "Claude medical route")
             self.assertEqual(r2["reason"], "Codex medical route")
             calls = run.call_args_list
